@@ -9,12 +9,12 @@ priority: medium
 size: m
 assignee: run/ferris-calendar
 horizon: now
-status: ready
+status: awaiting-review
 blocks: []
 blocked_by: []
-baseline_ref: null
+baseline_ref: ca44a5f329b98af026ac612d7d7f90451a995432
 created_at: 2026-11-28T11:10:30Z
-updated_at: 2026-11-28T11:10:30Z
+updated_at: 2026-11-28T11:16:20Z
 ---
 
 ## Goal
@@ -37,12 +37,12 @@ Calendar writes send only summary, timed start and end, description and location
 
 ## Steps
 
-- [ ] Accept a bare ISO date for `start` and `end` on create and update as an all-day boundary, validating real dates and RFC 3339 timestamps, refusing a date mixed with a timestamp (on update, against the event's current other boundary), and requiring the end after the start.
-- [ ] Add `showAs: free | busy`, mapped to `transparency`, on create and update.
-- [ ] Add `reminders` (`useDefault` and up to five `popup` or `email` overrides within the API's minute range) on create and update, keeping the calendar's default when none are given.
-- [ ] Return `showAs` and `reminders` from `gsuite_calendar_event_get` so a write can be read back.
-- [ ] Update tool descriptions, README, the everyday-use guide and the CHANGELOG.
-- [ ] Run the gates and record the review packet.
+- [x] Accept a bare ISO date for `start` and `end` on create and update as an all-day boundary, validating real dates and RFC 3339 timestamps, refusing a date mixed with a timestamp (on update, against the event's current other boundary), and requiring the end after the start.
+- [x] Add `showAs: free | busy`, mapped to `transparency`, on create and update.
+- [x] Add `reminders` (`useDefault` and up to five `popup` or `email` overrides within the API's minute range) on create and update, keeping the calendar's default when none are given.
+- [x] Return `showAs` and `reminders` from `gsuite_calendar_event_get` so a write can be read back.
+- [x] Update tool descriptions, README, the everyday-use guide and the CHANGELOG.
+- [x] Run the gates and record the review packet.
 
 ## Files touched
 
@@ -74,8 +74,38 @@ README's calendar table and footnotes and the everyday-use guide describe all-da
 
 No follow-on record.
 
+## Review
+
+### Delivered
+
+Within the boundary above, on branch `ferris/calendar-allday-reminders` from baseline `ca44a5f329b98af026ac612d7d7f90451a995432`: all-day `start` and `end` as ISO dates with an exclusive end, `showAs` and `reminders` on `gsuite_calendar_event_create` and `gsuite_calendar_event_update`, and `showAs` and `reminders` read back by `gsuite_calendar_event_get`. No new tool: `gsuite_calendar_event_delete` already meets the request, so `EXPECTED_TOOLS` is unchanged. Not landed, pushed, released or tagged.
+
+### Change Summary
+
+`src/main/calendar/index.ts` parses each boundary (a real ISO date, or an RFC 3339 timestamp with seconds and an optional offset), refuses a mixed pair and an end not after the start, checks a single updated boundary against the event's current other one, clears the other alternative in a patch (`date: null` or `dateTime: null`), maps `showAs` to `transparency`, and builds `reminders` within the API's limits, sending an empty override list when an update returns to the default. `src/tools/calendar/index.ts` adds the schemas and descriptions; `src/main/calendar/index.test.ts` covers every branch. README's calendar table and footnotes, the everyday-use guide and the CHANGELOG describe the change. One deliberate tightening: a `start` or `end` in neither form is now refused before Google is called.
+
+### Verification
+
+`bunx tsc --noEmit` and `tsc -p tsconfig.build.json` pass; Biome is clean apart from one schema-version notice also on main; knip passes with configuration hints only; syncpack and rumdl are clean; the dependency rules pass in `src/boundaries.test.ts`; 28 files and 778 tests pass at 100% statements, branches, functions and lines; `bun run ki:test:smoke` builds `dist/` and passes on both protocol eras with 52 tools and no sending tool. `ki repo audit` fails only DEPS-1 (dependency freshness) and warns MATURITY-1 and DOC-2, all present on main, plus CLEAN-4 for the unpushed branch. No live Google calls.
+
+### Outstanding concerns
+
+Two API behaviours rest on Google's documented patch semantics rather than a live call: clearing the other boundary with `null` when switching between timed and all-day, and `{useDefault: true, overrides: []}` returning an event to the default reminders. A first live update through the daemon would confirm both.
+
+### Post-change review
+
+The goal is met for personal events, and the draft-only rules are untouched: attendees refused, `sendUpdates: "none"` on every write, meetings refused before any patch. Regression risk is confined to callers passing malformed timestamps, which Google would have rejected anyway. Ready for acceptance once reviewed.
+
+### Mini recap
+
+All-day entries, free or busy, and reminders are writable and readable, verified offline at full coverage. The delete tool already existed and is hidden by the daemon's `write` access level. No learning route is proposed.
+
 ## Discussion
 
 ### All-day input shape
 
 A bare `YYYY-MM-DD` in `start` or `end` means an all-day boundary and a timestamp means a timed one, so callers keep two fields rather than learning separate date fields. The end date is exclusive, as in the API.
+
+### Delete was already there
+
+The request named a new `gsuite_calendar_event_delete`. It has shipped since the first release with the guard asked for and a dry run by default, annotated `DESTRUCTIVE_REMOTE`, so it registers only at `MCP_GSUITE_ACCESS_LEVEL=destructive`; the owner's daemon runs at `write`, which is why it looked missing. Raising the level also exposes the label, draft and filter deletes, so it is the owner's call.
