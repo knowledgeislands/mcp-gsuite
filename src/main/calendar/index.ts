@@ -76,7 +76,16 @@ export const getEvent = async (cfg: Config, { calendarId, eventId }: { calendarI
     return jsonResult({
       ...trimEvent(res.data),
       description: res.data.description ?? '',
-      attendees: (res.data.attendees ?? []).map((a) => a.email ?? '')
+      attendees: (res.data.attendees ?? []).map((a) => a.email ?? ''),
+      // Google omits `transparency` for a busy event, its default.
+      showAs: res.data.transparency === 'transparent' ? 'free' : 'busy',
+      reminders: {
+        useDefault: res.data.reminders?.useDefault ?? true,
+        overrides: (res.data.reminders?.overrides ?? []).map((o) => ({
+          method: o.method ?? '',
+          minutes: o.minutes ?? 0
+        }))
+      }
     })
   } catch (err) {
     return errorResult('getting event', err)
@@ -104,6 +113,135 @@ const meetingRefused = (eventId: string, event: calendar_v3.Schema$Event, verb: 
     `Refused: event ${eventId} ("${event.summary ?? ''}") is a meeting, and ${verb} it would notify its attendees or organiser. This server never sends; change it in Google Calendar instead.`
   )
 
+/** How the event shows on the calendar: Google's `transparency`. */
+export type ShowAs = 'free' | 'busy'
+
+const TRANSPARENCY: Record<ShowAs, string> = { free: 'transparent', busy: 'opaque' }
+
+export type ReminderMethod = 'popup' | 'email'
+
+export interface RemindersInput {
+  useDefault?: boolean
+  overrides?: { method: ReminderMethod; minutes: number }[]
+}
+
+/** The Calendar API's limits on per-event reminder overrides. */
+export const MAX_REMINDER_OVERRIDES = 5
+export const MAX_REMINDER_MINUTES = 40320
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+const RFC3339_DATE_TIME = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)?$/i
+
+/** Whether a `YYYY-MM-DD` string (shape already checked) names a day that exists. */
+const isRealDate = (value: string): boolean => {
+  const y = Number(value.slice(0, 4))
+  const mo = Number(value.slice(5, 7))
+  const d = Number(value.slice(8, 10))
+  const date = new Date(Date.UTC(y, mo - 1, d))
+  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d
+}
+
+/**
+ * One event boundary: a bare ISO date is an all-day boundary (the API's
+ * `{date}`), anything else must be an RFC 3339 timestamp (`{dateTime}`), its
+ * offset optional so the calendar's own timezone can apply.
+ */
+interface Boundary {
+  kind: 'date' | 'dateTime'
+  value: string
+  /** Whether a timestamp carries its own offset; always false for a date. */
+  offset: boolean
+}
+
+const parseBoundary = (name: string, value: string): Boundary => {
+  if (ISO_DATE.test(value)) {
+    if (!isRealDate(value)) throw new Error(`\`${name}\` ${value} is not a real calendar date.`)
+    return { kind: 'date', value, offset: false }
+  }
+  const m = RFC3339_DATE_TIME.exec(value)
+  // The pattern fixes the first ten characters as the date part.
+  if (!m || !isRealDate(value.slice(0, 10))) {
+    throw new Error(
+      `\`${name}\` must be an ISO date for an all-day event (e.g. \`2026-12-24\`) or an RFC 3339 timestamp (e.g. \`2026-12-24T10:00:00+01:00\`); got ${JSON.stringify(value)}.`
+    )
+  }
+  return { kind: 'dateTime', value, offset: m[3] !== undefined }
+}
+
+/** The boundary an existing event already has, so an update of one end can be checked against the other. */
+const currentBoundary = (b: calendar_v3.Schema$EventDateTime | undefined): Boundary | undefined => {
+  if (b?.date) return { kind: 'date', value: b.date, offset: false }
+  if (b?.dateTime) return { kind: 'dateTime', value: b.dateTime, offset: true }
+  return undefined
+}
+
+/**
+ * Refuse a window Google would reject or misread: a date mixed with a
+ * timestamp, or an end that is not after the start. An all-day end date is
+ * exclusive, so a one-day event ends the day after it starts. Timestamps are
+ * compared only when both carry an offset or both lack one, so the calendar's
+ * timezone cannot change the order.
+ */
+const checkWindow = (start: Boundary, end: Boundary): void => {
+  if (start.kind !== end.kind) {
+    throw new Error(
+      'Start and end must both be dates (an all-day event) or both be timestamps (a timed event), not one of each.'
+    )
+  }
+  if (start.kind === 'date') {
+    if (end.value <= start.value) {
+      throw new Error(
+        `The end date ${end.value} must be after the start date ${start.value}: an all-day end date is exclusive, so a one-day event on ${start.value} ends the next day.`
+      )
+    }
+    return
+  }
+  if (start.offset === end.offset && Date.parse(end.value) <= Date.parse(start.value)) {
+    throw new Error(`The end ${end.value} must be after the start ${start.value}.`)
+  }
+}
+
+/**
+ * The request shape of one boundary. In a patch the other alternative is
+ * cleared, because `events.patch` merges nested objects and a leftover
+ * `dateTime` beside a new `date` (or the reverse) would be rejected.
+ */
+const toEventDateTime = (b: Boundary, clearOther: boolean): calendar_v3.Schema$EventDateTime =>
+  b.kind === 'date'
+    ? { date: b.value, ...(clearOther ? { dateTime: null } : {}) }
+    : { dateTime: b.value, ...(clearOther ? { date: null } : {}) }
+
+/**
+ * Build the API's `reminders` from the caller's: the calendar's default unless
+ * overrides are given, refusing overrides beside `useDefault: true` and any
+ * override outside the API's limits. In a patch, returning to the default sends
+ * an empty override list, because a patch replaces arrays whole and a leftover
+ * override beside `useDefault: true` would be rejected.
+ */
+const buildReminders = (reminders: RemindersInput, clearOverrides: boolean): calendar_v3.Schema$Event['reminders'] => {
+  const overrides = reminders.overrides
+  const useDefault = reminders.useDefault ?? overrides === undefined
+  if (useDefault && (overrides?.length ?? 0) > 0) {
+    throw new Error('Reminder overrides need `useDefault: false`; omit the overrides to use the calendar’s default.')
+  }
+  if (useDefault) return { useDefault: true, ...(clearOverrides ? { overrides: [] } : {}) }
+  const list = overrides ?? []
+  if (list.length > MAX_REMINDER_OVERRIDES) {
+    throw new Error(`At most ${MAX_REMINDER_OVERRIDES} reminder overrides are allowed; got ${list.length}.`)
+  }
+  for (const { method, minutes } of list) {
+    if (method !== 'popup' && method !== 'email') {
+      throw new Error(`Reminder method must be \`popup\` or \`email\`; got ${JSON.stringify(method)}.`)
+    }
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > MAX_REMINDER_MINUTES) {
+      throw new Error(
+        `Reminder minutes must be a whole number from 0 to ${MAX_REMINDER_MINUTES} (four weeks); got ${minutes}.`
+      )
+    }
+  }
+  return { useDefault: false, overrides: list.map(({ method, minutes }) => ({ method, minutes })) }
+}
+
 export const createEvent = async (
   cfg: Config,
   {
@@ -113,6 +251,8 @@ export const createEvent = async (
     end,
     description,
     location,
+    showAs,
+    reminders,
     attendees
   }: {
     calendarId?: string
@@ -121,23 +261,31 @@ export const createEvent = async (
     end: string
     description?: string
     location?: string
+    showAs?: ShowAs
+    reminders?: RemindersInput
     attendees?: unknown
   }
 ) => {
   if (attendees !== undefined && (!Array.isArray(attendees) || attendees.length > 0))
     return errorResult('creating event', new Error(ATTENDEES_REFUSED))
   try {
+    const startAt = parseBoundary('start', start)
+    const endAt = parseBoundary('end', end)
+    checkWindow(startAt, endAt)
+    const requestBody: calendar_v3.Schema$Event = {
+      summary,
+      start: toEventDateTime(startAt, false),
+      end: toEventDateTime(endAt, false),
+      description,
+      location
+    }
+    if (showAs !== undefined) requestBody.transparency = TRANSPARENCY[showAs]
+    if (reminders !== undefined) requestBody.reminders = buildReminders(reminders, false)
     const calendar = calendarService(cfg.auth)
     const res = await calendar.events.insert({
       calendarId: calendarId ?? 'primary',
       ...NO_UPDATES,
-      requestBody: {
-        summary,
-        start: { dateTime: start },
-        end: { dateTime: end },
-        description,
-        location
-      }
+      requestBody
     })
     return jsonResult(trimEvent(res.data))
   } catch (err) {
@@ -155,6 +303,8 @@ export const updateEvent = async (
     end,
     description,
     location,
+    showAs,
+    reminders,
     attendees
   }: {
     calendarId?: string
@@ -164,22 +314,40 @@ export const updateEvent = async (
     end?: string
     description?: string
     location?: string
+    showAs?: ShowAs
+    reminders?: RemindersInput
     attendees?: unknown
   }
 ) => {
   if (attendees !== undefined) return errorResult('updating event', new Error(ATTENDEES_REFUSED))
   try {
+    // Validate what the caller sent before any API call.
+    const startAt = start === undefined ? undefined : parseBoundary('start', start)
+    const endAt = end === undefined ? undefined : parseBoundary('end', end)
+    if (startAt && endAt) checkWindow(startAt, endAt)
+    const remindersBody = reminders === undefined ? undefined : buildReminders(reminders, true)
     const calendar = calendarService(cfg.auth)
     const resolvedCalendarId = calendarId ?? 'primary'
     const current = await calendar.events.get({ calendarId: resolvedCalendarId, eventId })
     if (isMeeting(current.data)) throw meetingRefused(eventId, current.data, 'changing')
+    // Moving one end is checked against the event's other, unchanged end.
+    if (startAt && !endAt) {
+      const other = currentBoundary(current.data.end)
+      if (other) checkWindow(startAt, other)
+    }
+    if (endAt && !startAt) {
+      const other = currentBoundary(current.data.start)
+      if (other) checkWindow(other, endAt)
+    }
     // events.patch merges: only the fields present in the request body change.
     const requestBody: calendar_v3.Schema$Event = {}
     if (summary !== undefined) requestBody.summary = summary
-    if (start !== undefined) requestBody.start = { dateTime: start }
-    if (end !== undefined) requestBody.end = { dateTime: end }
+    if (startAt) requestBody.start = toEventDateTime(startAt, true)
+    if (endAt) requestBody.end = toEventDateTime(endAt, true)
     if (description !== undefined) requestBody.description = description
     if (location !== undefined) requestBody.location = location
+    if (showAs !== undefined) requestBody.transparency = TRANSPARENCY[showAs]
+    if (remindersBody) requestBody.reminders = remindersBody
     const res = await calendar.events.patch({ calendarId: resolvedCalendarId, eventId, ...NO_UPDATES, requestBody })
     return jsonResult(trimEvent(res.data))
   } catch (err) {

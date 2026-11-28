@@ -145,9 +145,9 @@ For a table in a draft, put semantic HTML table markup in `bodyHtml` and a reada
 | --- | --- | --- |
 | `gsuite_calendar_calendars_list` | `read` | List the calendars on the user's calendar list. |
 | `gsuite_calendar_events_list` | `read` | Events on a calendar, ordered by start time.[^cal-expand] |
-| `gsuite_calendar_event_get` | `read` | One event's trimmed projection: summary, start, end, location, status. |
-| `gsuite_calendar_event_create` | `write` | Create a personal timed event from RFC 3339 start/end; attendees are refused.[^cal-tz] [^cal-quiet] |
-| `gsuite_calendar_event_update` | `write` | Update a personal event's summary, times, description, or location; meetings are refused.[^cal-quiet] |
+| `gsuite_calendar_event_get` | `read` | One event's trimmed projection with its description, attendee emails, free or busy, and reminders. |
+| `gsuite_calendar_event_create` | `write` | Create a personal timed or all-day event, optionally shown as free and with its own reminders; attendees are refused.[^cal-when] [^cal-tz] [^cal-extras] [^cal-quiet] |
+| `gsuite_calendar_event_update` | `write` | Update a personal event's summary, times or dates, description, location, free or busy, or reminders; meetings are refused.[^cal-when] [^cal-extras] [^cal-quiet] |
 | `gsuite_calendar_event_delete` | `destructive` | Delete a personal event; meetings are refused.[^cal-dry-run] [^cal-quiet] |
 
 ### drive and sheets
@@ -195,7 +195,11 @@ Drive access is read-only by scope: the default set requests `drive.readonly`, s
 
 [^cal-expand]: Recurring events are expanded into instances. `start` / `end` are RFC 3339 timestamps, or bare dates for all-day events.
 
+[^cal-when]: `start` and `end` are both RFC 3339 timestamps for a timed event or both ISO dates for an all-day event. An all-day end date is exclusive, as in Google's API, so a one-day event on 24 December runs `2026-12-24` to `2026-12-25`. The server refuses a date paired with a timestamp, an impossible date, and an end that is not after the start; on update, a single new boundary is checked against the event's other one, so turning a timed event into an all-day one, or back, takes both.
+
 [^cal-tz]: A timestamp without an offset is interpreted in the calendar's own timezone.
+
+[^cal-extras]: `showAs` is `free` or `busy` (Google's `transparency`; busy is the default). `reminders` takes `useDefault` and up to five `overrides`, each `{method: "popup" | "email", minutes}` with minutes from 0 to 40320 (four weeks) before the start. Without `reminders` an event keeps the calendar's default on create and its current reminders on update; overrides alone imply `useDefault: false`, `{useDefault: false}` with no overrides means no reminders, and `{useDefault: true}` returns an event to the default.
 
 [^cal-quiet]: Calendar writes never notify anyone. Every write passes `sendUpdates: "none"`, and because Google warns that some emails may still be sent and a guest's calendar shows a change regardless, the writes stay off meetings entirely: an event is created without attendees, and an update or delete is refused for any event that has attendees or that this calendar did not organise, previews included.
 

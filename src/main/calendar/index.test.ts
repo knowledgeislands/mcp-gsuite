@@ -5,6 +5,8 @@ vi.mock('../google-client/index.js', () => ({
   calendarService: vi.fn()
 }))
 
+import type { RemindersInput } from './index.js'
+
 const client = await import('../google-client/index.js')
 const { ATTENDEES_REFUSED, createEvent, deleteEvent, getEvent, listCalendars, listEvents, updateEvent } = await import(
   './index.js'
@@ -226,7 +228,9 @@ describe('getEvent', () => {
       status: 'confirmed',
       location: 'Room 4',
       description: 'Quarterly planning.',
-      attendees: ['a@example.com', '']
+      attendees: ['a@example.com', ''],
+      showAs: 'busy',
+      reminders: { useDefault: true, overrides: [] }
     })
     expect(calendar.events.get).toHaveBeenCalledWith({ calendarId: 'primary', eventId: 'e1' })
   })
@@ -244,9 +248,34 @@ describe('getEvent', () => {
       end: '',
       status: '',
       description: '',
-      attendees: []
+      attendees: [],
+      showAs: 'busy',
+      reminders: { useDefault: true, overrides: [] }
     })
     expect(calendar.events.get).toHaveBeenCalledWith({ calendarId: 'other@example.com', eventId: 'e1' })
+  })
+
+  it('reports a free event and its own reminders, defaulting sparse overrides', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue({
+      data: {
+        id: 'e1',
+        transparency: 'transparent',
+        reminders: { useDefault: false, overrides: [{ method: 'email', minutes: 1440 }, {}] }
+      }
+    })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await getEvent(cfg, { eventId: 'e1' })
+    const body = JSON.parse(r.content[0].text)
+    expect(body.showAs).toBe('free')
+    expect(body.reminders).toEqual({
+      useDefault: false,
+      overrides: [
+        { method: 'email', minutes: 1440 },
+        { method: '', minutes: 0 }
+      ]
+    })
   })
 
   it('returns an error result on 404', async () => {
@@ -329,14 +358,19 @@ describe('createEvent', () => {
     calendar.events.insert.mockResolvedValue({ data: {} })
     calendarServiceMock.mockReturnValue(calendar)
 
-    await createEvent(cfg, { calendarId: 'other@example.com', summary: 'Solo', start: 's', end: 'e' })
+    await createEvent(cfg, {
+      calendarId: 'other@example.com',
+      summary: 'Solo',
+      start: '2026-07-09T10:00:00',
+      end: '2026-07-09T11:00:00'
+    })
     expect(calendar.events.insert).toHaveBeenCalledWith({
       calendarId: 'other@example.com',
       sendUpdates: 'none',
       requestBody: {
         summary: 'Solo',
-        start: { dateTime: 's' },
-        end: { dateTime: 'e' },
+        start: { dateTime: '2026-07-09T10:00:00' },
+        end: { dateTime: '2026-07-09T11:00:00' },
         description: undefined,
         location: undefined
       }
@@ -349,12 +383,149 @@ describe('createEvent', () => {
       const calendar = makeCalendar()
       calendarServiceMock.mockReturnValue(calendar)
 
-      const r = await createEvent(cfg, { summary: 'Sync', start: 's', end: 'e', attendees })
+      const r = await createEvent(cfg, { summary: 'Sync', start: 'x', end: 'y', attendees })
       expect(r).toHaveProperty('isError', true)
       expect(r.content[0].text).toBe(`Error creating event: ${ATTENDEES_REFUSED}`)
       expect(calendar.events.insert).not.toHaveBeenCalled()
     }
   )
+
+  it('creates an all-day event from ISO dates, with an exclusive end date', async () => {
+    const calendar = makeCalendar()
+    calendar.events.insert.mockResolvedValue({
+      data: { id: 'ad1', summary: 'Holiday', start: { date: '2026-12-24' }, end: { date: '2026-12-27' } }
+    })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await createEvent(cfg, { summary: 'Holiday', start: '2026-12-24', end: '2026-12-27' })
+    expect(JSON.parse(r.content[0].text)).toMatchObject({ eventId: 'ad1', start: '2026-12-24', end: '2026-12-27' })
+    expect(calendar.events.insert).toHaveBeenCalledWith({
+      calendarId: 'primary',
+      sendUpdates: 'none',
+      requestBody: {
+        summary: 'Holiday',
+        start: { date: '2026-12-24' },
+        end: { date: '2026-12-27' },
+        description: undefined,
+        location: undefined
+      }
+    })
+  })
+
+  it.each([
+    ['free', 'transparent'],
+    ['busy', 'opaque']
+  ] as const)('maps showAs %s to transparency %s', async (showAs, transparency) => {
+    const calendar = makeCalendar()
+    calendar.events.insert.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    await createEvent(cfg, { summary: 'Focus', start: '2026-12-24', end: '2026-12-25', showAs })
+    expect(calendar.events.insert.mock.calls[0][0].requestBody.transparency).toBe(transparency)
+  })
+
+  it.each([
+    ['no reminders field given', undefined, undefined],
+    ['an empty reminders object', {}, { useDefault: true }],
+    ['useDefault true', { useDefault: true }, { useDefault: true }],
+    ['useDefault true with an empty list', { useDefault: true, overrides: [] }, { useDefault: true }],
+    ['useDefault false and no overrides (no reminders)', { useDefault: false }, { useDefault: false, overrides: [] }],
+    [
+      'overrides alone',
+      {
+        overrides: [
+          { method: 'popup', minutes: 0 },
+          { method: 'email', minutes: 40320 }
+        ]
+      },
+      {
+        useDefault: false,
+        overrides: [
+          { method: 'popup', minutes: 0 },
+          { method: 'email', minutes: 40320 }
+        ]
+      }
+    ]
+  ] as const)('builds reminders from %s', async (_label, reminders, expected) => {
+    const calendar = makeCalendar()
+    calendar.events.insert.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    await createEvent(cfg, {
+      summary: 'Dentist',
+      start: '2026-12-24T10:00:00Z',
+      end: '2026-12-24T11:00:00Z',
+      reminders: reminders as RemindersInput | undefined
+    })
+    const body = calendar.events.insert.mock.calls[0][0].requestBody
+    if (expected === undefined) expect(body).not.toHaveProperty('reminders')
+    else expect(body.reminders).toEqual(expected)
+  })
+
+  it.each([
+    [
+      'overrides beside useDefault true',
+      { useDefault: true, overrides: [{ method: 'popup', minutes: 10 }] },
+      /need `useDefault: false`/
+    ],
+    [
+      'six overrides',
+      { overrides: Array.from({ length: 6 }, (_, i) => ({ method: 'popup', minutes: i })) },
+      /At most 5 reminder overrides/
+    ],
+    ['an unknown method', { overrides: [{ method: 'sms', minutes: 10 }] }, /must be `popup` or `email`; got "sms"/],
+    ['negative minutes', { overrides: [{ method: 'popup', minutes: -1 }] }, /from 0 to 40320 \(four weeks\); got -1/],
+    ['minutes over four weeks', { overrides: [{ method: 'email', minutes: 40321 }] }, /got 40321/],
+    ['fractional minutes', { overrides: [{ method: 'email', minutes: 1.5 }] }, /got 1.5/]
+  ])('refuses %s without calling the API', async (_label, reminders, message) => {
+    const calendar = makeCalendar()
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await createEvent(cfg, {
+      summary: 'Dentist',
+      start: '2026-12-24',
+      end: '2026-12-25',
+      reminders: reminders as RemindersInput
+    })
+    expect(r).toHaveProperty('isError', true)
+    expect(r.content[0].text).toMatch(message)
+    expect(calendar.events.insert).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a date mixed with a timestamp', '2026-12-24', '2026-12-24T11:00:00Z', /both be dates .* or both be timestamps/],
+    ['an all-day end on the start day', '2026-12-24', '2026-12-24', /end date 2026-12-24 must be after the start date/],
+    ['an all-day end before the start', '2026-12-24', '2026-12-23', /exclusive/],
+    ['a timed end before the start', '2026-12-24T11:00:00Z', '2026-12-24T10:00:00Z', /end .* must be after the start/],
+    [
+      'a timed end equal to the start across offsets',
+      '2026-12-24T11:00:00+01:00',
+      '2026-12-24T10:00:00Z',
+      /must be after the start/
+    ],
+    ['an impossible date', '2026-02-30', '2026-03-01', /`start` 2026-02-30 is not a real calendar date/],
+    ['a timestamp on an impossible date', '2026-12-24T10:00:00Z', '2026-13-01T10:00:00Z', /`end` must be an ISO date/],
+    ['a timestamp without seconds', '2026-12-24T10:00Z', '2026-12-24T11:00:00Z', /`start` must be an ISO date/],
+    ['free text', 'tomorrow', '2026-12-24T11:00:00Z', /got "tomorrow"/]
+  ])('refuses %s without calling the API', async (_label, start, end, message) => {
+    const calendar = makeCalendar()
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await createEvent(cfg, { summary: 'Bad', start, end })
+    expect(r).toHaveProperty('isError', true)
+    expect(r.content[0].text).toMatch(message)
+    expect(calendar.events.insert).not.toHaveBeenCalled()
+  })
+
+  it('leaves the order to Google when only one timestamp carries an offset', async () => {
+    const calendar = makeCalendar()
+    calendar.events.insert.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await createEvent(cfg, { summary: 'Late', start: '2026-12-24T11:00:00', end: '2026-12-24T10:30:00Z' })
+    expect(r).not.toHaveProperty('isError')
+    expect(calendar.events.insert).toHaveBeenCalled()
+  })
 
   it('returns an error result when the Calendar API rejects the event', async () => {
     const calendar = makeCalendar()
@@ -363,7 +534,7 @@ describe('createEvent', () => {
     })
     calendarServiceMock.mockReturnValue(calendar)
 
-    const r = await createEvent(cfg, { summary: 'Bad', start: 'x', end: 'y' })
+    const r = await createEvent(cfg, { summary: 'Bad', start: '2026-07-09T10:00:00Z', end: '2026-07-09T11:00:00Z' })
     expect(r).toHaveProperty('isError', true)
     expect(r.content[0].text).toBe('Error creating event: HTTP 400: The specified time range is invalid.')
   })
@@ -422,8 +593,8 @@ describe('updateEvent', () => {
       sendUpdates: 'none',
       requestBody: {
         summary: 'S',
-        start: { dateTime: '2026-07-09T10:00:00Z' },
-        end: { dateTime: '2026-07-09T11:00:00Z' },
+        start: { dateTime: '2026-07-09T10:00:00Z', date: null },
+        end: { dateTime: '2026-07-09T11:00:00Z', date: null },
         description: 'D',
         location: 'L'
       }
@@ -468,6 +639,108 @@ describe('updateEvent', () => {
     expect(r).toHaveProperty('isError', true)
     expect(r.content[0].text).toMatch(/^Error updating event: Refused: event e1 \("Doomed"\) is a meeting/)
     expect(calendar.events.patch).not.toHaveBeenCalled()
+  })
+
+  it('turns a timed event into an all-day one, clearing the timestamps', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(personal())
+    calendar.events.patch.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await updateEvent(cfg, { eventId: 'e1', start: '2026-07-09', end: '2026-07-10' })
+    expect(r).not.toHaveProperty('isError')
+    expect(calendar.events.patch.mock.calls[0][0].requestBody).toEqual({
+      start: { date: '2026-07-09', dateTime: null },
+      end: { date: '2026-07-10', dateTime: null }
+    })
+  })
+
+  it('moves one end of an all-day event, checked against the other end', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(personal({ start: { date: '2026-07-09' }, end: { date: '2026-07-10' } }))
+    calendar.events.patch.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    await updateEvent(cfg, { eventId: 'e1', end: '2026-07-12' })
+    expect(calendar.events.patch.mock.calls[0][0].requestBody).toEqual({ end: { date: '2026-07-12', dateTime: null } })
+
+    await updateEvent(cfg, { eventId: 'e1', start: '2026-07-08' })
+    expect(calendar.events.patch.mock.calls[1][0].requestBody).toEqual({
+      start: { date: '2026-07-08', dateTime: null }
+    })
+  })
+
+  it.each([
+    ['a date start against a timed end', { start: '2026-07-09' }, personal(), /both be dates/],
+    [
+      'a timestamp end against an all-day start',
+      { end: '2026-07-09T12:00:00Z' },
+      personal({ start: { date: '2026-07-09' }, end: { date: '2026-07-10' } }),
+      /both be dates/
+    ],
+    ['a start after the current end', { start: '2026-07-09T12:00:00Z' }, personal(), /must be after the start/],
+    ['an end before the current start', { end: '2026-07-09T09:00:00Z' }, personal(), /must be after the start/]
+  ])('refuses %s without patching', async (_label, change, current, message) => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(current)
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await updateEvent(cfg, { eventId: 'e1', ...change })
+    expect(r).toHaveProperty('isError', true)
+    expect(r.content[0].text).toMatch(message)
+    expect(calendar.events.patch).not.toHaveBeenCalled()
+  })
+
+  it('skips the cross-check when the current event lacks the other boundary', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(personal({ start: undefined, end: undefined }))
+    calendar.events.patch.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    await updateEvent(cfg, { eventId: 'e1', start: '2026-07-09' })
+    await updateEvent(cfg, { eventId: 'e1', end: '2026-07-10' })
+    expect(calendar.events.patch).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses a mixed pair before reading the event', async () => {
+    const calendar = makeCalendar()
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await updateEvent(cfg, { eventId: 'e1', start: '2026-07-09', end: '2026-07-09T12:00:00Z' })
+    expect(r).toHaveProperty('isError', true)
+    expect(calendar.events.get).not.toHaveBeenCalled()
+  })
+
+  it('sets free or busy and reminders, clearing old overrides on a return to the default', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(personal())
+    calendar.events.patch.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    await updateEvent(cfg, {
+      eventId: 'e1',
+      showAs: 'free',
+      reminders: { overrides: [{ method: 'popup', minutes: 30 }] }
+    })
+    expect(calendar.events.patch.mock.calls[0][0].requestBody).toEqual({
+      transparency: 'transparent',
+      reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 30 }] }
+    })
+
+    await updateEvent(cfg, { eventId: 'e1', showAs: 'busy', reminders: { useDefault: true } })
+    expect(calendar.events.patch.mock.calls[1][0].requestBody).toEqual({
+      transparency: 'opaque',
+      reminders: { useDefault: true, overrides: [] }
+    })
+  })
+
+  it('refuses invalid reminders before reading the event', async () => {
+    const calendar = makeCalendar()
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await updateEvent(cfg, { eventId: 'e1', reminders: { overrides: [{ method: 'popup', minutes: 50000 }] } })
+    expect(r).toHaveProperty('isError', true)
+    expect(calendar.events.get).not.toHaveBeenCalled()
   })
 
   it('returns an error result on 404', async () => {

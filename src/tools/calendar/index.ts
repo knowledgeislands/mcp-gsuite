@@ -7,6 +7,8 @@ import {
   getEvent,
   listCalendars,
   listEvents,
+  MAX_REMINDER_MINUTES,
+  MAX_REMINDER_OVERRIDES,
   updateEvent
 } from '../../main/calendar/index.js'
 import { DESTRUCTIVE_REMOTE, READ_ONLY_REMOTE, WRITE_IDEMPOTENT_REMOTE, WRITE_REMOTE } from '../../utils/annotations.js'
@@ -32,6 +34,45 @@ const eventIdSchema = z
 // RFC 3339 timestamps for event start/end and window bounds.
 const rfc3339Schema = shortTextSchema.min(1)
 
+// An event boundary: a bare ISO date makes an all-day event, a timestamp a
+// timed one. main/calendar validates the shape and the start/end pairing.
+const boundarySchema = shortTextSchema.min(1)
+
+const showAsSchema = z
+  .enum(['free', 'busy'])
+  .describe('How the event shows to anyone checking availability: `free` or `busy` (Google’s default).')
+
+const remindersSchema = z
+  .object({
+    useDefault: z
+      .boolean()
+      .optional()
+      .describe('Use the calendar’s default reminders. Defaults to true without overrides and false with them.'),
+    overrides: z
+      .array(
+        z
+          .object({
+            method: z.enum(['popup', 'email']).describe('`popup` notification or `email` to the calendar’s owner.'),
+            minutes: z
+              .number()
+              .int()
+              .min(0)
+              .max(MAX_REMINDER_MINUTES)
+              .describe(`Minutes before the start, 0 to ${MAX_REMINDER_MINUTES} (four weeks).`)
+          })
+          .strict()
+      )
+      .max(MAX_REMINDER_OVERRIDES)
+      .optional()
+      .describe(
+        `This event's own reminders, at most ${MAX_REMINDER_OVERRIDES}. An empty list with \`useDefault: false\` means no reminders.`
+      )
+  })
+  .strict()
+  .describe(
+    'Per-event reminders. Omit to keep the calendar’s default (on create) or the current reminders (on update).'
+  )
+
 // ── output schemas ──
 // Each mirrors the exact shape the matching main/calendar handler returns via
 // jsonResult, so clients can validate structuredContent (workspace MCP §12,
@@ -55,7 +96,12 @@ const listEventsOutput = z.object({ events: z.array(eventRow) })
 
 const getEventOutput = eventRow.extend({
   description: z.string(),
-  attendees: z.array(z.string())
+  attendees: z.array(z.string()),
+  showAs: z.enum(['free', 'busy']),
+  reminders: z.object({
+    useDefault: z.boolean(),
+    overrides: z.array(z.object({ method: z.string(), minutes: z.number() }))
+  })
 })
 
 // dry-run preview vs the actual delete confirmation. Modelled as one object
@@ -84,15 +130,21 @@ export const registerCalendarTools = (server: McpServer, cfg: Config): void => {
     'gsuite_calendar_event_create',
     {
       description:
-        'Create a personal event with no attendees. Never sends an invitation: the server is draft-only, so attendees are not accepted and Google is told to send no updates. `start`/`end` are RFC 3339 timestamps (timed events; the calendar’s timezone applies when the offset is omitted). Returns the created event’s trimmed projection.',
+        'Create a personal event with no attendees. Never sends an invitation: the server is draft-only, so attendees are not accepted and Google is told to send no updates. `start`/`end` are both RFC 3339 timestamps for a timed event (the calendar’s timezone applies when the offset is omitted) or both ISO dates for an all-day event, whose end date is exclusive (a one-day event on 24 December ends `2026-12-25`); the end must be after the start. `showAs` sets free or busy, and `reminders` sets the event’s own popup or email reminders (the calendar’s default otherwise). Returns the created event’s trimmed projection.',
       inputSchema: z
         .object({
           calendarId: calendarIdSchema.optional(),
           summary: shortTextSchema.min(1).describe('Event title.'),
-          start: rfc3339Schema.describe('Start, RFC 3339 (e.g. `2026-07-09T10:00:00+01:00`).'),
-          end: rfc3339Schema.describe('End, RFC 3339.'),
+          start: boundarySchema.describe(
+            'Start: an RFC 3339 timestamp (e.g. `2026-07-09T10:00:00+01:00`) or, for an all-day event, an ISO date (e.g. `2026-07-09`).'
+          ),
+          end: boundarySchema.describe(
+            'End, the same kind as `start`: a timestamp, or an exclusive ISO date (the day after the last day).'
+          ),
           description: shortTextSchema.optional(),
-          location: shortTextSchema.optional()
+          location: shortTextSchema.optional(),
+          showAs: showAsSchema.optional(),
+          reminders: remindersSchema.optional()
         })
         .strict(),
       outputSchema: eventRow,
@@ -125,7 +177,8 @@ export const registerCalendarTools = (server: McpServer, cfg: Config): void => {
   server.registerTool(
     'gsuite_calendar_event_get',
     {
-      description: 'Get a single event, including its description and attendee emails.',
+      description:
+        'Get a single event, including its description, attendee emails, whether it shows as `free` or `busy`, and its reminders.',
       inputSchema: z
         .object({
           calendarId: calendarIdSchema.optional(),
@@ -142,16 +195,18 @@ export const registerCalendarTools = (server: McpServer, cfg: Config): void => {
     'gsuite_calendar_event_update',
     {
       description:
-        'Update a personal event with patch semantics — only the fields provided change. Refused for a meeting (any event with attendees, or one this calendar did not organise), and Google is told to send no updates, so no one is notified. Attendees cannot be set. Returns the updated event’s trimmed projection.',
+        'Update a personal event with patch semantics — only the fields provided change. Refused for a meeting (any event with attendees, or one this calendar did not organise), and Google is told to send no updates, so no one is notified. Attendees cannot be set. `start`/`end` take an RFC 3339 timestamp or, for an all-day event, an exclusive ISO date; a new boundary must be the same kind as the other one and the end after the start, so turning a timed event into an all-day one (or back) takes both. `showAs` sets free or busy; `reminders` replaces the event’s reminders, and `{useDefault: true}` returns it to the calendar’s default. Returns the updated event’s trimmed projection.',
       inputSchema: z
         .object({
           calendarId: calendarIdSchema.optional(),
           eventId: eventIdSchema,
           summary: shortTextSchema.min(1).optional(),
-          start: rfc3339Schema.optional().describe('New start, RFC 3339.'),
-          end: rfc3339Schema.optional().describe('New end, RFC 3339.'),
+          start: boundarySchema.optional().describe('New start: an RFC 3339 timestamp or an ISO date (all-day).'),
+          end: boundarySchema.optional().describe('New end: an RFC 3339 timestamp or an exclusive ISO date (all-day).'),
           description: shortTextSchema.optional(),
-          location: shortTextSchema.optional()
+          location: shortTextSchema.optional(),
+          showAs: showAsSchema.optional(),
+          reminders: remindersSchema.optional()
         })
         .strict(),
       outputSchema: eventRow,

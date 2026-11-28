@@ -4,6 +4,16 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+
+- `gsuite_calendar_event_create` and `gsuite_calendar_event_update` take ISO dates for `start` and `end` to make an all-day event, whose end date is exclusive; they refuse a date paired with a timestamp, an impossible date or time, and an end that is not after the start, checking a single new boundary on update against the event's other one.
+- `gsuite_calendar_event_create` and `gsuite_calendar_event_update` take `showAs` (`free` or `busy`) and `reminders` (`useDefault` and up to five `popup` or `email` overrides, 0 to 40320 minutes before); without `reminders` the calendar's default applies.
+- `gsuite_calendar_event_get` returns `showAs` and `reminders`.
+
+### Changed
+
+- `start` and `end` on the calendar writes must be an RFC 3339 timestamp, with seconds, or an ISO date; anything else is refused before Google is called.
+
 ## [0.10.0] - 2026-11-24
 
 The server stays draft-only for mail, and its calendar writes now notify no one.

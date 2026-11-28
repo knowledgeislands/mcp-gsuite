@@ -67,7 +67,13 @@ Calendar deletion asks twice by design — `gsuite_calendar_event_delete` defaul
 
 > "What's on my calendar next Tuesday?"
 
-`gsuite_calendar_events_list` returns events ordered by start time, with recurring events expanded into instances. Creating and updating events takes RFC 3339 timestamps; a timestamp without an offset is interpreted in the calendar's own timezone, which is usually what you meant but worth knowing when the answer looks an hour out. Calendar writes never notify anyone: an event is created without attendees, and an update or delete refuses any meeting, so invite people and change meetings in Google Calendar itself.
+`gsuite_calendar_events_list` returns events ordered by start time, with recurring events expanded into instances. Creating and updating events takes RFC 3339 timestamps; a timestamp without an offset is interpreted in the calendar's own timezone, which is usually what you meant but worth knowing when the answer looks an hour out.
+
+> "Block out 24 to 26 December as a holiday, show me as free, and remind me by email a week before."
+
+An all-day event takes ISO dates instead of timestamps, and its end date is the day after the last day, as in Google's own API: 24 to 26 December is `start: "2026-12-24"`, `end: "2026-12-27"`. `showAs: "free"` keeps the time open to anyone checking your availability. `reminders` sets the event's own popup or email reminders, up to five of them and at most four weeks ahead; leave it out and the calendar's default reminders apply. `gsuite_calendar_event_get` reads all three back.
+
+Calendar writes never notify anyone: an event is created without attendees, and an update or delete refuses any meeting, so invite people and change meetings in Google Calendar itself.
 
 > "Read the totals from my budget spreadsheet."
 
