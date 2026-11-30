@@ -11,14 +11,18 @@ import { calendarService } from '../google-client/index.js'
 /**
  * Project a Calendar event down to the fields the tools return. `start`/`end`
  * collapse the API's `{dateTime}` / all-day `{date}` alternatives to a single
- * string; `location` appears only when the event has one.
+ * string, and `allDay` says which one it was; `showAs` reads `transparency`,
+ * which Google omits for a busy event, its default; `location` appears only
+ * when the event has one.
  */
 const trimEvent = (e: calendar_v3.Schema$Event) => ({
   eventId: e.id ?? '',
   summary: e.summary ?? '',
   start: e.start?.dateTime ?? e.start?.date ?? '',
   end: e.end?.dateTime ?? e.end?.date ?? '',
+  allDay: Boolean(e.start?.date),
   status: e.status ?? '',
+  showAs: e.transparency === 'transparent' ? ('free' as const) : ('busy' as const),
   ...(e.location ? { location: e.location } : {})
 })
 
@@ -77,8 +81,6 @@ export const getEvent = async (cfg: Config, { calendarId, eventId }: { calendarI
       ...trimEvent(res.data),
       description: res.data.description ?? '',
       attendees: (res.data.attendees ?? []).map((a) => a.email ?? ''),
-      // Google omits `transparency` for a busy event, its default.
-      showAs: res.data.transparency === 'transparent' ? 'free' : 'busy',
       reminders: {
         useDefault: res.data.reminders?.useDefault ?? true,
         overrides: (res.data.reminders?.overrides ?? []).map((o) => ({

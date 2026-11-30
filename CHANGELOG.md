@@ -9,6 +9,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - `gsuite_calendar_event_create` and `gsuite_calendar_event_update` take ISO dates for `start` and `end` to make an all-day event, whose end date is exclusive; they refuse a date paired with a timestamp, an impossible date or time, and an end that is not after the start, checking a single new boundary on update against the event's other one.
 - `gsuite_calendar_event_create` and `gsuite_calendar_event_update` take `showAs` (`free` or `busy`) and `reminders` (`useDefault` and up to five `popup` or `email` overrides, 0 to 40320 minutes before); without `reminders` the calendar's default applies.
 - `gsuite_calendar_event_get` returns `showAs` and `reminders`.
+- Every trimmed event, in `gsuite_calendar_events_list` and in the create, update and delete-preview responses, carries `showAs` (`free` or `busy`) and `allDay`, true when the event's `start` is a date.
 
 ### Changed
 

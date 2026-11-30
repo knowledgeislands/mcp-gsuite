@@ -113,13 +113,14 @@ describe('listEvents', () => {
             status: 'confirmed',
             location: 'Meet'
           },
-          // All-day event: start/end carry `date`, no location.
+          // All-day event shown as free: start/end carry `date`, no location.
           {
             id: 'e2',
             summary: 'Holiday',
             start: { date: '2026-07-09' },
             end: { date: '2026-07-10' },
-            status: 'confirmed'
+            status: 'confirmed',
+            transparency: 'transparent'
           }
         ]
       }
@@ -134,10 +135,20 @@ describe('listEvents', () => {
           summary: 'Standup',
           start: '2026-07-08T09:00:00Z',
           end: '2026-07-08T09:15:00Z',
+          allDay: false,
           status: 'confirmed',
+          showAs: 'busy',
           location: 'Meet'
         },
-        { eventId: 'e2', summary: 'Holiday', start: '2026-07-09', end: '2026-07-10', status: 'confirmed' }
+        {
+          eventId: 'e2',
+          summary: 'Holiday',
+          start: '2026-07-09',
+          end: '2026-07-10',
+          allDay: true,
+          status: 'confirmed',
+          showAs: 'free'
+        }
       ]
     })
     expect(calendar.events.list).toHaveBeenCalledWith({
@@ -185,7 +196,7 @@ describe('listEvents', () => {
     calendar.events.list.mockResolvedValueOnce({ data: { items: [{}] } })
     const sparse = await listEvents(cfg, {})
     expect(JSON.parse(sparse.content[0].text)).toEqual({
-      events: [{ eventId: '', summary: '', start: '', end: '', status: '' }]
+      events: [{ eventId: '', summary: '', start: '', end: '', allDay: false, status: '', showAs: 'busy' }]
     })
   })
 
@@ -225,6 +236,7 @@ describe('getEvent', () => {
       summary: 'Planning',
       start: '2026-07-08T10:00:00Z',
       end: '2026-07-08T11:00:00Z',
+      allDay: false,
       status: 'confirmed',
       location: 'Room 4',
       description: 'Quarterly planning.',
@@ -246,6 +258,7 @@ describe('getEvent', () => {
       summary: '',
       start: '',
       end: '',
+      allDay: false,
       status: '',
       description: '',
       attendees: [],
@@ -338,7 +351,9 @@ describe('createEvent', () => {
       summary: 'Sync',
       start: '2026-07-09T10:00:00Z',
       end: '2026-07-09T10:30:00Z',
-      status: 'confirmed'
+      allDay: false,
+      status: 'confirmed',
+      showAs: 'busy'
     })
     expect(calendar.events.insert).toHaveBeenCalledWith({
       calendarId: 'primary',
@@ -561,7 +576,9 @@ describe('updateEvent', () => {
       summary: 'Renamed',
       start: '2026-07-09T10:00:00Z',
       end: '2026-07-09T11:00:00Z',
-      status: 'confirmed'
+      allDay: false,
+      status: 'confirmed',
+      showAs: 'busy'
     })
     expect(calendar.events.get).toHaveBeenCalledWith({ calendarId: 'primary', eventId: 'e1' })
     expect(calendar.events.patch).toHaveBeenCalledWith({
@@ -784,7 +801,9 @@ describe('deleteEvent', () => {
         summary: 'Doomed',
         start: '2026-07-09T10:00:00Z',
         end: '2026-07-09T11:00:00Z',
-        status: 'confirmed'
+        allDay: false,
+        status: 'confirmed',
+        showAs: 'busy'
       }
     })
     expect(calendar.events.get).toHaveBeenCalledWith({ calendarId: 'other@example.com', eventId: 'e1' })

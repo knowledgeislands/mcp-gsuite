@@ -88,7 +88,9 @@ const eventRow = z.object({
   summary: z.string(),
   start: z.string(),
   end: z.string(),
+  allDay: z.boolean(),
   status: z.string(),
+  showAs: z.enum(['free', 'busy']),
   location: z.string().optional()
 })
 
@@ -97,7 +99,6 @@ const listEventsOutput = z.object({ events: z.array(eventRow) })
 const getEventOutput = eventRow.extend({
   description: z.string(),
   attendees: z.array(z.string()),
-  showAs: z.enum(['free', 'busy']),
   reminders: z.object({
     useDefault: z.boolean(),
     overrides: z.array(z.object({ method: z.string(), minutes: z.number() }))
@@ -219,7 +220,7 @@ export const registerCalendarTools = (server: McpServer, cfg: Config): void => {
     'gsuite_calendar_events_list',
     {
       description:
-        'List events on a calendar, ordered by start time (recurring events are expanded into instances). Returns trimmed events `{id → eventId, summary, start, end, location?, status}`; `start`/`end` are RFC 3339 timestamps (or bare dates for all-day events).',
+        'List events on a calendar, ordered by start time (recurring events are expanded into instances). Returns trimmed events `{id → eventId, summary, start, end, allDay, status, showAs, location?}`; `start`/`end` are RFC 3339 timestamps, or bare dates when `allDay` is true (the end date is exclusive), and `showAs` is `free` or `busy`.',
       inputSchema: z
         .object({
           calendarId: calendarIdSchema.optional(),

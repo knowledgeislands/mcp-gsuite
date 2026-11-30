@@ -144,7 +144,7 @@ For a table in a draft, put semantic HTML table markup in `bodyHtml` and a reada
 | Tool | Level | Purpose |
 | --- | --- | --- |
 | `gsuite_calendar_calendars_list` | `read` | List the calendars on the user's calendar list. |
-| `gsuite_calendar_events_list` | `read` | Events on a calendar, ordered by start time.[^cal-expand] |
+| `gsuite_calendar_events_list` | `read` | Events on a calendar, ordered by start time, each marked all-day or not and free or busy.[^cal-expand] |
 | `gsuite_calendar_event_get` | `read` | One event's trimmed projection with its description, attendee emails, free or busy, and reminders. |
 | `gsuite_calendar_event_create` | `write` | Create a personal timed or all-day event, optionally shown as free and with its own reminders; attendees are refused.[^cal-when] [^cal-tz] [^cal-extras] [^cal-quiet] |
 | `gsuite_calendar_event_update` | `write` | Update a personal event's summary, times or dates, description, location, free or busy, or reminders; meetings are refused.[^cal-when] [^cal-extras] [^cal-quiet] |
@@ -193,7 +193,7 @@ Drive access is read-only by scope: the default set requests `drive.readonly`, s
 
 [^draft-shape]: Plain-text body via `bodyText`, optional rich body via `bodyHtml` (both → `multipart/alternative` so plain-text clients still render). Attachments accept either a bare path or `{path, filename?, mimeType?}` to override either field. With `replyToMessageId` we wire `In-Reply-To`, extend `References`, prepend `Re:` to Subject, and tie the draft to the right thread. With `replyAll: true` (requires `replyToMessageId`), `to` (= original From + To) and `cc` (= original Cc) auto-populate, with the authenticated account removed; caller-supplied `to` / `cc` win.
 
-[^cal-expand]: Recurring events are expanded into instances. `start` / `end` are RFC 3339 timestamps, or bare dates for all-day events.
+[^cal-expand]: Recurring events are expanded into instances. `start` / `end` are RFC 3339 timestamps, or bare dates with an exclusive end when `allDay` is true. `showAs` is `free` or `busy`.
 
 [^cal-when]: `start` and `end` are both RFC 3339 timestamps for a timed event or both ISO dates for an all-day event. An all-day end date is exclusive, as in Google's API, so a one-day event on 24 December runs `2026-12-24` to `2026-12-25`. The server refuses a date paired with a timestamp, an impossible date, and an end that is not after the start; on update, a single new boundary is checked against the event's other one, so turning a timed event into an all-day one, or back, takes both.
 
