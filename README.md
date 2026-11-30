@@ -108,7 +108,7 @@ For an initial acquisition, read a checkpoint before searching the mailbox, comp
 | --- | --- | --- |
 | `gsuite_email_attachment_get` | `read` | Download an attachment inline.[^attach-inline] |
 | `gsuite_email_attachment_metadata` | `read` | Get filename, MIME type, size without downloading bytes.[^attach-metadata] |
-| `gsuite_email_attachment_save` | `write` | Write an attachment to a new file at `outputPath`.[^attach-save] |
+| `gsuite_email_attachment_save` | `write` | Write an attachment to a new file inside a configured save root.[^attach-save] |
 
 ### thread
 
@@ -187,7 +187,7 @@ Drive access is read-only by scope: the default set requests `drive.readonly`, s
 
 [^attach-metadata]: Backed by `messages.get(format=full)` — fetches the message part tree without downloading the attachment bytes. Returns `{messageId, attachmentId, filename, mimeType, sizeBytes}`.
 
-[^attach-save]: Returns `{messageId, path, sizeBytes}`; the bytes never travel through the response. `outputPath` must sit beneath `MCP_GSUITE_DOWNLOAD_PATH`. It writes to the local file system, so it registers at `write`, and it never overwrites: an existing file at `outputPath` is an error.
+[^attach-save]: Returns `{messageId, path, sizeBytes, saveRoot, directory}`; the bytes never travel through the response. The optional `directory`, and `outputPath` within it, must resolve inside a root listed in `MCP_GSUITE_SAVE_ROOTS`, after symlinks, without `..`; it defaults to the first root, and with no roots configured every save is refused rather than falling back to `~/Downloads`. It writes to the local file system, so it registers at `write`, and it never overwrites: an existing file at the target is an error.
 
 [^thread-shape]: Each thread carries `id`, `snippet`, `messageCount`, latest-message headers, and the union of label ids across all messages.
 
@@ -217,5 +217,6 @@ Drive access is read-only by scope: the default set requests `drive.readonly`, s
 - Token values are **never** logged or returned by any MCP tool. The `gsuite_auth_status` tool exposes presence flags and metadata only.
 - The auth server binds to `localhost:3334` only and accepts a single OAuth callback at a time; CSRF state entries expire after 10 minutes.
 - Tool registration is gated by access level, so the default configuration cannot mutate anything at all.
+- Attachment saves write only inside the directories in `MCP_GSUITE_SAVE_ROOTS`, checked lexically and after symlinks; with none configured nothing is saved, and `~/Downloads` is never a default.
 - An optional protected list (`MCP_GSUITE_PROTECTED_FILE`) makes every mail-changing tool refuse protected labels, their messages and threads, and filters that name them, whoever calls.
 - If the token file is lost, revoked, or you want to switch Google accounts, delete the file and re-authenticate — see [Authenticate with Google](./docs/guides/user/authentication.md).

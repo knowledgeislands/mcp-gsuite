@@ -85,7 +85,8 @@ interface ResolvedSpec {
 }
 
 // Read each draft attachment off disk, confined to `downloadRoot` (the same
-// `cfg.downloadPath` the WRITE side — `attachment_get` — writes into). Without
+// `cfg.downloadPath` the WRITE side — `message_raw` — writes into;
+// `attachment_save` writes into `cfg.saveRoots` instead). Without
 // this guard a caller could exfiltrate an arbitrary host file as a draft
 // attachment, so every path runs through the two-layer
 // `assertOutputPathWithinDownloadRoot` guard (lexical "../" check + realpath

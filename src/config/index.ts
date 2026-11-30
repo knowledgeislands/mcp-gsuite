@@ -85,12 +85,21 @@ export interface Config {
   auditLogMaxBytes: number
   auditLogKeep: number
   /**
-   * Filesystem root where tools that take `outputPath` (attachment_save,
-   * message_raw) are allowed to write. Defaults to ~/Downloads; override
-   * with MCP_GSUITE_DOWNLOAD_PATH. Any caller-provided `outputPath` is resolved
-   * relative to this root and rejected if it escapes (lexically or via symlink).
+   * Filesystem root where `message_raw` writes and from which draft
+   * attachments are read. Defaults to ~/Downloads; override with
+   * MCP_GSUITE_DOWNLOAD_PATH. Any caller-provided path is resolved relative to
+   * this root and rejected if it escapes (lexically or via symlink).
+   * `attachment_save` does not use it: see `saveRoots`.
    */
   downloadPath: string
+  /**
+   * The directories `attachment_save` may write into (MCP_GSUITE_SAVE_ROOTS,
+   * separated by the OS path delimiter, a leading `~` expanded), absolute and
+   * de-duplicated in the order given. The first is the default when a save
+   * names no directory. Empty means no root: every save is refused, so there
+   * is no fallback to ~/Downloads.
+   */
+  saveRoots: string[]
   /**
    * Maximum size (in decoded bytes) for inline `attachment_get` responses.
    * The base64url-encoded form in the JSON response is ~1.33× this,
@@ -160,12 +169,31 @@ const parseNonNegativeInt = (raw: string | undefined, fallback: number, varName:
   return n
 }
 
-const parseProtectedFile = (raw: string | undefined, homeDir: string): string | null => {
-  const v = raw?.trim()
-  if (!v) return null
+/** Expand a leading `~` to `homeDir`, then resolve to an absolute path. */
+const expandHome = (v: string, homeDir: string): string => {
   if (v === '~') return homeDir
   if (v.startsWith('~/')) return path.join(homeDir, v.slice(2))
   return path.resolve(v)
+}
+
+const parseProtectedFile = (raw: string | undefined, homeDir: string): string | null => {
+  const v = raw?.trim()
+  if (!v) return null
+  return expandHome(v, homeDir)
+}
+
+/**
+ * Parse MCP_GSUITE_SAVE_ROOTS: entries separated by `path.delimiter` (`:` on
+ * POSIX, `;` on Windows), blanks skipped, `~` expanded, duplicates dropped,
+ * order kept so the first entry stays the default.
+ */
+const parseSaveRoots = (raw: string | undefined, homeDir: string): string[] => {
+  const seen = new Set<string>()
+  for (const entry of (raw ?? '').split(path.delimiter)) {
+    const v = entry.trim()
+    if (v) seen.add(expandHome(v, homeDir))
+  }
+  return [...seen]
 }
 
 const parseInlineMax = (raw: string | undefined, fallback: number): number => {
@@ -229,6 +257,7 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
     downloadPath: env.MCP_GSUITE_DOWNLOAD_PATH?.trim()
       ? path.resolve(env.MCP_GSUITE_DOWNLOAD_PATH.trim())
       : path.join(homeDir, 'Downloads'),
+    saveRoots: parseSaveRoots(env.MCP_GSUITE_SAVE_ROOTS, homeDir),
     inlineAttachmentMaxBytes: parseInlineMax(env.MCP_GSUITE_INLINE_ATTACHMENT_MAX_BYTES, 256 * 1024),
     protectedFile: parseProtectedFile(env.MCP_GSUITE_PROTECTED_FILE, homeDir)
   }

@@ -113,6 +113,40 @@ describe('appendAuditEvent / withAuditLog (mcp-gsuite)', () => {
     expect(event.error).toBe('gone')
   })
 
+  it('records the save target (root and relative directory) from a successful result', async () => {
+    const { withAuditLog } = await import('./audit-log.js')
+    const wrapped = withAuditLog(auditCfg(), 'gsuite_email_attachment_save', 'write', async () => ({
+      structuredContent: { messageId: 'm1', path: '/r/sub/a.pdf', sizeBytes: 1, saveRoot: '/r', directory: 'sub' },
+      content: [{ type: 'text', text: 'ok' }]
+    }))
+    await wrapped({ messageId: 'm1', attachmentId: 'A1', outputPath: 'a.pdf' })
+    await flushAsync()
+    const event = JSON.parse((await fs.readFile(logPath, 'utf-8')).trim())
+    expect(event.target).toEqual({ saveRoot: '/r', directory: 'sub' })
+    expect(event.args).toEqual({ messageId: 'm1', attachmentId: 'A1', outputPath: 'a.pdf' })
+  })
+
+  it('omits target for an error result, a result without target fields, and a non-object result', async () => {
+    const { withAuditLog } = await import('./audit-log.js')
+    const results: unknown[] = [
+      { isError: true, structuredContent: { saveRoot: '/r', directory: '.' }, content: [{ type: 'text', text: 'x' }] },
+      { structuredContent: { messageId: 'm1' }, content: [] },
+      { structuredContent: 'not an object', content: [] },
+      { content: [] },
+      undefined
+    ]
+    for (const result of results) {
+      await withAuditLog(auditCfg(), 'gsuite_email_attachment_save', 'write', async () => result)({})
+    }
+    await flushAsync()
+    const events = (await fs.readFile(logPath, 'utf-8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    expect(events).toHaveLength(results.length)
+    for (const event of events) expect(event).not.toHaveProperty('target')
+  })
+
   it('skips read-level tools by default', async () => {
     const { withAuditLog } = await import('./audit-log.js')
     const handler = vi.fn(async () => ({ content: [{ type: 'text', text: 'ok' }] }))

@@ -30,7 +30,8 @@ Two habits worth having. Trash is recoverable and deletion is not, which is why 
 | `MCP_GSUITE_TOKEN_PATH` | no | `~/.local/state/ki/mcp-gsuite/oauth-tokens.json` | Token file location. Override to keep multiple accounts side by side. |
 | `XDG_STATE_HOME` | no | `$HOME/.local/state` | Absolute base directory for the default OAuth and audit state paths. |
 | `MCP_GSUITE_ACCESS_LEVEL` | no | `read` | Maximum tool access level to register. ‡ |
-| `MCP_GSUITE_DOWNLOAD_PATH` | no | `~/Downloads` | Directory where attachment downloads are written. § |
+| `MCP_GSUITE_SAVE_ROOTS` | for attachment saves | — | Directories `gsuite_email_attachment_save` may write into, separated by `:` (`;` on Windows); a leading `~` is expanded. The first is the default. Unset refuses every save. §§ |
+| `MCP_GSUITE_DOWNLOAD_PATH` | no | `~/Downloads` | Directory `gsuite_email_message_raw` writes into and draft attachments are read from. § |
 | `MCP_GSUITE_INLINE_ATTACHMENT_MAX_BYTES` | no | `262144` (256 KiB) | Cap on inline-returned attachment bytes. ¶ |
 | `MCP_GSUITE_PROTECTED_FILE` | no | — | The account's protected list, a TOML file; a leading `~/` is expanded. See [Protect labels from change](#protect-labels-from-change). |
 | `MCP_GSUITE_AUDIT_LOG` | no | `writes` | Audit-log scope. ‖ |
@@ -43,7 +44,9 @@ Two habits worth having. Trash is recoverable and deletion is not, which is why 
 
 ‡ One of `read`, `write`, or `destructive`, as described above. Unknown values abort startup.
 
-§ Any caller-supplied `outputPath` is resolved beneath this root and rejected if it escapes, lexically or through a symlink.
+§ Any caller-supplied path is resolved beneath this root and rejected if it escapes, lexically or through a symlink. `gsuite_email_attachment_save` does not use it.
+
+§§ A save's `directory`, absolute or relative to the first root, and its `outputPath` must resolve inside one root, lexically and after symlinks; a `..` segment is refused outright. A missing root is never created, but missing subdirectories inside a root are. With no root configured there is no fallback directory, so `~/Downloads` is never written by default.
 
 ¶ Above this size an attachment must be written to disk with `gsuite_email_attachment_save` rather than returned inline.
 

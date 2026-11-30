@@ -300,13 +300,19 @@ describe('registerAttachmentTools', () => {
     expect(c?.config.annotations).toMatchObject({ readOnlyHint: true })
   })
 
-  it("'gsuite_email_attachment_save' requires outputPath and is a non-destructive write", () => {
+  it("'gsuite_email_attachment_save' requires outputPath, takes an optional directory, and is a non-destructive write", () => {
     const c = calls.find((c) => c.name === 'gsuite_email_attachment_save')
     expect(shapeOf(c?.config.inputSchema)).toEqual({
       messageId: expect.anything(),
       attachmentId: expect.anything(),
-      outputPath: expect.anything()
+      outputPath: expect.anything(),
+      directory: expect.anything()
     })
+    const schema = c?.config.inputSchema as { safeParse: (v: unknown) => { success: boolean } }
+    expect(schema.safeParse({ messageId: 'm1', attachmentId: 'A1', outputPath: 'a.pdf' }).success).toBe(true)
+    expect(schema.safeParse({ messageId: 'm1', attachmentId: 'A1', outputPath: 'a.pdf', directory: '' }).success).toBe(
+      false
+    )
     expect(c?.config.annotations).toEqual(WRITE_IDEMPOTENT_REMOTE)
   })
 

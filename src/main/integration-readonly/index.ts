@@ -111,6 +111,7 @@ export const runReadOnlyIntegration = async (
       auditLogMaxBytes: 0,
       auditLogKeep: 0,
       downloadPath: path.dirname(tokenPath),
+      saveRoots: [],
       inlineAttachmentMaxBytes: 256 * 1024,
       protectedFile: null
     }

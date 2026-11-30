@@ -3,6 +3,7 @@
  * environment explicitly, so each test passes an env literal instead of
  * mutating process.env + resetting modules.
  */
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 // A baseline env with the required vars set, so individual tests only override
@@ -276,6 +277,23 @@ describe('audit and download config', () => {
     const { loadConfig } = await import('./index.js')
     expect(loadConfig({ ...baseEnv(), MCP_GSUITE_DOWNLOAD_PATH: '/tmp/dl' }).downloadPath).toBe('/tmp/dl')
     expect(loadConfig(baseEnv()).downloadPath).toBe('/home/test/Downloads')
+  })
+
+  it('has no save roots when MCP_GSUITE_SAVE_ROOTS is unset or blank — no Downloads fallback', async () => {
+    const { loadConfig } = await import('./index.js')
+    expect(loadConfig(baseEnv()).saveRoots).toEqual([])
+    expect(loadConfig({ ...baseEnv(), MCP_GSUITE_SAVE_ROOTS: ` ${path.delimiter} ` }).saveRoots).toEqual([])
+  })
+
+  it('parses MCP_GSUITE_SAVE_ROOTS: delimiter-separated, ~ expanded, resolved, de-duplicated, order kept', async () => {
+    const { loadConfig } = await import('./index.js')
+    const raw = ['~/scratch', '/srv/sources/', '~', '/srv/sources', 'rel'].join(path.delimiter)
+    expect(loadConfig({ ...baseEnv(), MCP_GSUITE_SAVE_ROOTS: raw }).saveRoots).toEqual([
+      '/home/test/scratch',
+      '/srv/sources',
+      '/home/test',
+      path.resolve('rel')
+    ])
   })
 
   it('uses MCP_GSUITE_AUDIT_LOG_PATH when set', async () => {

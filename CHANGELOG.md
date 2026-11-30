@@ -10,10 +10,14 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - `gsuite_calendar_event_create` and `gsuite_calendar_event_update` take `showAs` (`free` or `busy`) and `reminders` (`useDefault` and up to five `popup` or `email` overrides, 0 to 40320 minutes before); without `reminders` the calendar's default applies.
 - `gsuite_calendar_event_get` returns `showAs` and `reminders`.
 - Every trimmed event, in `gsuite_calendar_events_list` and in the create, update and delete-preview responses, carries `showAs` (`free` or `busy`) and `allDay`, true when the event's `start` is a date.
+- `MCP_GSUITE_SAVE_ROOTS` lists the directories `gsuite_email_attachment_save` may write into, separated by the OS path delimiter, with a leading `~` expanded.
+- `gsuite_email_attachment_save` takes an optional `directory`, such as a scratchpad or a sources-store folder, which must resolve inside a save root after symlinks; `outputPath` resolves against it and must stay inside it.
+- `gsuite_email_attachment_save` returns `saveRoot` and `directory`, relative to that root, and the audit log records both as the event's `target`.
 
 ### Changed
 
 - `start` and `end` on the calendar writes must be an RFC 3339 timestamp, with seconds, or an ISO date; anything else is refused before Google is called.
+- **Breaking:** `gsuite_email_attachment_save` no longer writes beneath `MCP_GSUITE_DOWNLOAD_PATH` or defaults to `~/Downloads`. It saves into the first entry of `MCP_GSUITE_SAVE_ROOTS` unless given a `directory`, and with no roots configured it refuses every save, so set the variable before upgrading. It refuses a `..` segment in `outputPath` or `directory`, and never creates a missing root. `MCP_GSUITE_DOWNLOAD_PATH` still governs `gsuite_email_message_raw` and draft attachment reads.
 
 ## [0.10.0] - 2026-11-24
 

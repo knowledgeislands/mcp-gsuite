@@ -13,14 +13,18 @@ const { getAttachment, getAttachmentMetadata, saveAttachment } = await import('.
 
 const gmailServiceMock = auth.gmailService as ReturnType<typeof vi.fn>
 
-// Config is injected. The download-root points at the system tmp dir; the
+// Config is injected. The save roots are reset per save test (see below); the
 // inline cap keeps its production default of 256 KiB.
-const cfg = { auth: {}, downloadPath: os.tmpdir(), inlineAttachmentMaxBytes: 256 * 1024 } as unknown as Config
+const cfg = { auth: {}, saveRoots: [], inlineAttachmentMaxBytes: 256 * 1024 } as unknown as Config
 
 // Bind cfg so the existing call sites stay unchanged.
 const handleGetAttachment = (args: { messageId: string; attachmentId: string }) => getAttachment(cfg, args)
-const handleSaveAttachment = (args: { messageId: string; attachmentId: string; outputPath: string }) =>
-  saveAttachment(cfg, args)
+const handleSaveAttachment = (args: {
+  messageId: string
+  attachmentId: string
+  outputPath: string
+  directory?: string
+}) => saveAttachment(cfg, args)
 const handleGetAttachmentMetadata = (args: { messageId: string; attachmentId: string }) =>
   getAttachmentMetadata(cfg, args)
 
@@ -226,16 +230,27 @@ describe('handleSaveAttachment (write decoded bytes to a new file)', () => {
   let tmpDir: string
   let outputPath: string
 
+  // Each test saves into a fresh temporary root, the only configured one.
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gmail-attach-'))
+    tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gmail-attach-')))
     outputPath = path.join(tmpDir, 'invoice.pdf')
+    cfg.saveRoots = [tmpDir]
   })
+
+  const gmailReturning = (text: string) => {
+    const gmail = makeGmail()
+    ;(gmail.users.messages.attachments.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { data: Buffer.from(text, 'utf8').toString('base64url') }
+    })
+    gmailServiceMock.mockReturnValue(gmail)
+    return gmail
+  }
 
   afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   })
 
-  it('writes the decoded bytes to outputPath and returns {messageId, path, sizeBytes}', async () => {
+  it('writes the decoded bytes to outputPath and returns {messageId, path, sizeBytes, saveRoot, directory}', async () => {
     const original = 'Hello, this is the attachment content.'
     const b64data = Buffer.from(original, 'utf8').toString('base64url')
 
@@ -248,7 +263,9 @@ describe('handleSaveAttachment (write decoded bytes to a new file)', () => {
     expect(payload).toEqual({
       messageId: 'm1',
       path: outputPath,
-      sizeBytes: original.length
+      sizeBytes: original.length,
+      saveRoot: tmpDir,
+      directory: '.'
     })
     expect(fs.readFileSync(outputPath, 'utf8')).toBe(original)
   })
@@ -355,14 +372,97 @@ describe('handleSaveAttachment (write decoded bytes to a new file)', () => {
     }
   })
 
-  it('rejects an outputPath outside MCP_GSUITE_DOWNLOAD_PATH before calling Gmail', async () => {
+  it('rejects an outputPath outside MCP_GSUITE_SAVE_ROOTS before calling Gmail', async () => {
     const gmail = makeGmail()
     gmailServiceMock.mockReturnValue(gmail)
 
     const r = await handleSaveAttachment({ messageId: 'm1', attachmentId: 'A1', outputPath: '/etc/escape.pdf' })
     expect(r).toHaveProperty('isError', true)
-    expect(r.content[0].text).toMatch(/escapes download root/)
+    expect(r.content[0].text).toMatch(/resolves outside the configured save roots/)
     expect(gmail.users.messages.attachments.get).not.toHaveBeenCalled()
+  })
+
+  it('defaults a relative outputPath to the first save root — never ~/Downloads', async () => {
+    const second = fs.mkdtempSync(path.join(tmpDir, 'second-'))
+    cfg.saveRoots = [tmpDir, second]
+    gmailReturning('x')
+
+    const payload = JSON.parse(
+      (await handleSaveAttachment({ messageId: 'm1', attachmentId: 'A1', outputPath: 'a.pdf' })).content[0].text
+    )
+    expect(payload).toMatchObject({ path: path.join(tmpDir, 'a.pdf'), saveRoot: tmpDir, directory: '.' })
+    expect(fs.existsSync(path.join(tmpDir, 'a.pdf'))).toBe(true)
+  })
+
+  it('saves into a named directory inside a later root, creating missing subdirectories', async () => {
+    const sources = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gmail-attach-sources-')))
+    cfg.saveRoots = [tmpDir, sources]
+    gmailReturning('receipt')
+    try {
+      const directory = path.join(sources, 'family', '2026')
+      const r = await handleSaveAttachment({ messageId: 'm1', attachmentId: 'A1', outputPath: 'r.pdf', directory })
+      expect(JSON.parse(r.content[0].text)).toMatchObject({
+        path: path.join(directory, 'r.pdf'),
+        saveRoot: sources,
+        directory: path.join('family', '2026')
+      })
+      expect(fs.readFileSync(path.join(directory, 'r.pdf'), 'utf8')).toBe('receipt')
+    } finally {
+      fs.rmSync(sources, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses every save, before calling Gmail, when no save roots are configured', async () => {
+    cfg.saveRoots = []
+    const gmail = gmailReturning('x')
+
+    const r = await handleSaveAttachment({ messageId: 'm1', attachmentId: 'A1', outputPath: 'a.pdf' })
+    expect(r).toHaveProperty('isError', true)
+    expect(r.content[0].text).toMatch(/no save roots are configured\. Set MCP_GSUITE_SAVE_ROOTS/)
+    expect(gmail.users.messages.attachments.get).not.toHaveBeenCalled()
+  })
+
+  it('refuses a directory outside the roots, traversal, and a symlink escape, without calling Gmail', async () => {
+    const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gmail-attach-outside-')))
+    fs.symlinkSync(outside, path.join(tmpDir, 'link'))
+    const gmail = gmailReturning('x')
+    try {
+      const refusals: [Record<string, string>, RegExp][] = [
+        [{ outputPath: 'a.pdf', directory: outside }, /resolves outside the configured save roots/],
+        [{ outputPath: '../a.pdf' }, /must not contain "\.\."/],
+        [{ outputPath: 'a.pdf', directory: 'sub/../..' }, /must not contain "\.\."/],
+        [{ outputPath: 'a.pdf', directory: path.join(tmpDir, 'link') }, /resolves outside the configured save roots/],
+        [{ outputPath: 'link/a.pdf' }, /resolves outside the configured save roots/]
+      ]
+      for (const [args, message] of refusals) {
+        const r = await handleSaveAttachment({ messageId: 'm1', attachmentId: 'A1', outputPath: '', ...args })
+        expect(r).toHaveProperty('isError', true)
+        expect(r.content[0].text).toMatch(message)
+      }
+      expect(gmail.users.messages.attachments.get).not.toHaveBeenCalled()
+      expect(fs.readdirSync(outside)).toEqual([])
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses to write when the created directory turns out to be outside the root', async () => {
+    const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gmail-attach-outside-')))
+    const gmail = makeGmail()
+    // Swap the target directory for a symlink out of the root after the check, while Gmail is fetching.
+    ;(gmail.users.messages.attachments.get as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      fs.symlinkSync(outside, path.join(tmpDir, 'late'))
+      return { data: { data: Buffer.from('x').toString('base64url') } }
+    })
+    gmailServiceMock.mockReturnValue(gmail)
+    try {
+      const r = await handleSaveAttachment({ messageId: 'm1', attachmentId: 'A1', outputPath: 'late/a.pdf' })
+      expect(r).toHaveProperty('isError', true)
+      expect(r.content[0].text).toMatch(/left the save root/)
+      expect(fs.readdirSync(outside)).toEqual([])
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true })
+    }
   })
 })
 

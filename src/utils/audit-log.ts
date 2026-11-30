@@ -32,6 +32,8 @@ export interface AuditEvent {
   duration_ms: number
   error?: string
   args: unknown
+  /** Where a successful write landed, picked from its result by `TARGET_FIELDS`; absent otherwise. */
+  target?: Record<string, unknown>
 }
 
 const MAX_ARG_CHARS = 4096
@@ -54,6 +56,23 @@ const REDACT_FIELDS = new Set([
   'code',
   'state'
 ])
+
+// Result fields that say where a write landed, copied into the event's
+// `target` on success. `gsuite_email_attachment_save` returns the configured
+// root and the directory relative to it, so the log records the target
+// directory even when the caller let it default.
+const TARGET_FIELDS = ['saveRoot', 'directory'] as const
+
+const pickTarget = (result: unknown): Record<string, unknown> | undefined => {
+  const structured =
+    typeof result === 'object' && result !== null
+      ? (result as { structuredContent?: unknown }).structuredContent
+      : undefined
+  if (typeof structured !== 'object' || structured === null) return undefined
+  const fields = structured as Record<string, unknown>
+  const picked = Object.fromEntries(TARGET_FIELDS.filter((k) => k in fields).map((k) => [k, fields[k]]))
+  return Object.keys(picked).length > 0 ? picked : undefined
+}
 
 /**
  * Redact `user:pass@` / `token@` userinfo from any URL-like string, so a
@@ -192,7 +211,8 @@ export const withAuditLog = (
         ok: !isError,
         duration_ms: Date.now() - start,
         error: errText,
-        args: sanitizeArgs(args)
+        args: sanitizeArgs(args),
+        target: isError ? undefined : pickTarget(result)
       })
       return result
     } catch (err) {

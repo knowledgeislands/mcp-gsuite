@@ -27,6 +27,9 @@ console.error(`  scopes      : ${config.auth.scopes.join(' ')}`)
 console.error(
   `  audit log   : MCP_GSUITE_AUDIT_LOG=${config.auditLogMode}${config.auditLogMode === 'off' ? '' : ` (path: ${config.auditLogPath})`}`
 )
+console.error(
+  `  save roots  : MCP_GSUITE_SAVE_ROOTS=${config.saveRoots.join(', ') || '(none — gsuite_email_attachment_save refuses every save)'}`
+)
 if (!config.auth.clientId || !config.auth.clientSecret) {
   console.error('  WARNING: MCP_GSUITE_CLIENT_ID and MCP_GSUITE_CLIENT_SECRET are not set.')
 }

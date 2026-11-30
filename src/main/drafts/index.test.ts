@@ -16,7 +16,7 @@ const { _resetAuthEmailCacheForTests, createDraft, deleteDraft, getDraft, listDr
 const gmailServiceMock = auth.gmailService as ReturnType<typeof vi.fn>
 
 // Draft attachments are read off disk confined to `cfg.downloadPath` (the same
-// root the WRITE side writes into). Tests use a real temp root with real files
+// root `message_raw` writes into). Tests use a real temp root with real files
 // so the realpath layer of the path guard resolves; `cfg` is rebuilt per test
 // to point at it. Only the slices these handlers read need to be present.
 let downloadRoot: string
@@ -339,7 +339,7 @@ describe('handleCreateDraft', () => {
 // Attachment paths are an arbitrary-host-file-read vector: without containment,
 // a caller could exfiltrate any file the server can read as a draft attachment.
 // The READ side must enforce the SAME two-layer guard (lexical + realpath)
-// against the SAME root (`cfg.downloadPath`) as the WRITE side (`attachment_get`).
+// against the SAME root (`cfg.downloadPath`) as the WRITE side (`message_raw`).
 describe('handleCreateDraft (attachment path containment)', () => {
   it('attaches a file that lives inside the download root', async () => {
     const gmail = makeGmail()
