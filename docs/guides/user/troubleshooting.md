@@ -2,7 +2,7 @@
 
 Use this guide when the server will not start, will not authenticate, or returns an error you did not expect. Entries are ordered roughly by when you hit them.
 
-Failures that only occur while changing the code — a failing gate, a tool-surface mismatch — are in the [developer guides](../developer/README.md).
+Failures that only occur while changing the code — a failing gate, a tool-surface mismatch — are in the [developer guides](../developer/_index.md).
 
 ## The client lists no tools, or reports "Cannot find module"
 

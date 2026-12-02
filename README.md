@@ -20,7 +20,7 @@ An MCP (Model Context Protocol) server that connects Claude with Google Workspac
 
 Practical instructions live in [`docs/guides/`](./docs/guides/_index.md), grouped by who needs them.
 
-**To run this server against your own Google account**, follow the [user guides](./docs/guides/user/README.md) in order:
+**To run this server against your own Google account**, follow the [user guides](docs/guides/user/_index.md) in order:
 
 1. [Set up Google Cloud credentials](./docs/guides/user/google-cloud-setup.md) — the console procedure that produces an OAuth client, and the scope declaration that everything else depends on.
 2. [Install and connect the server](./docs/guides/user/installation.md) — build `dist/` and register it with Claude Desktop or another MCP client.
@@ -29,7 +29,7 @@ Practical instructions live in [`docs/guides/`](./docs/guides/_index.md), groupe
 5. [Everyday use](./docs/guides/user/everyday-use.md) — the workflows this tool surface is shaped for, and the caveats that catch people out.
 6. [Troubleshooting](./docs/guides/user/troubleshooting.md) — the failures a first-time reader actually hits, and how to recover from each.
 
-**To change this server**, read the [developer guides](./docs/guides/developer/README.md): [local development](./docs/guides/developer/local-development.md) for the two processes and the verification gates, and [add a tool](./docs/guides/developer/adding-a-tool.md) for extending the surface.
+**To change this server**, read the [developer guides](docs/guides/developer/_index.md): [local development](./docs/guides/developer/local-development.md) for the two processes and the verification gates, and [add a tool](./docs/guides/developer/adding-a-tool.md) for extending the surface.
 
 [`CONTRIBUTING.md`](./CONTRIBUTING.md) covers the contribution mechanics, [`docs/decisions/`](./docs/decisions/_index.md) records why the server is the way it is, and [`docs/roadmap/`](./docs/roadmap) records what is planned rather than delivered.
 

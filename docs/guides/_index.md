@@ -6,13 +6,13 @@ Start with the audience you belong to.
 
 ## Running the server against your account
 
-[User guides](user/README.md) are for anyone who wants this server connected to their MCP client. They cover the Google Cloud Console work that has to happen before anything else, installing and configuring the server, signing in, the everyday workflows it is good at, and what to do when Google refuses.
+[User guides](user/_index.md) are for anyone who wants this server connected to their MCP client. They cover the Google Cloud Console work that has to happen before anything else, installing and configuring the server, signing in, the everyday workflows it is good at, and what to do when Google refuses.
 
 Nobody operates this server on anybody else's behalf: it is a local process started by your own client, reading your own credentials, against your own mailbox. There is no separate operator audience, so there is no `operator/` collection.
 
 ## Changing the server
 
-[Developer guides](developer/README.md) are for anyone editing this repository. They cover running the two processes from source with the inspector attached, and adding a tool through the annotation-driven access gate that decides what the server registers.
+[Developer guides](developer/_index.md) are for anyone editing this repository. They cover running the two processes from source with the inspector attached, and adding a tool through the annotation-driven access gate that decides what the server registers.
 
 ## What lives elsewhere
 

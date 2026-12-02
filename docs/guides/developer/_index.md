@@ -1,6 +1,6 @@
 # Develop mcp-gsuite
 
-These guides are for anyone changing this repository. They assume you can already run the server: if you cannot, work through the [user guides](../user/README.md) first, because most changes are only verifiable against a real Google account.
+These guides are for anyone changing this repository. They assume you can already run the server: if you cannot, work through the [user guides](../user/_index.md) first, because most changes are only verifiable against a real Google account.
 
 - [Local development](local-development.md) covers the two processes, running them from source, the inspector, the layout of `src/`, and the verification gates a change has to pass.
 - [Add a tool](adding-a-tool.md) covers the procedure for extending the tool surface, including the two places the expected tool list has to be kept in step.

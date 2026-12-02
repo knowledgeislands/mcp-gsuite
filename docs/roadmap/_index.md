@@ -1,6 +1,6 @@
 ---
-areas: { FND: 8, TOOL: 9 }
-work: ki.sop.tools
+ki-areas: { FND: 8, TOOL: 9 }
+ki-work: ki.sop.tools
 ---
 
 # Roadmap issue ledger
