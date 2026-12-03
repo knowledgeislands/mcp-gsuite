@@ -18,6 +18,18 @@ Note the consequence for first-time setup: `gsuite_auth_start` persists a token 
 
 Two habits worth having. Trash is recoverable and deletion is not, which is why `gsuite_email_message_trash` is a `write` tool while `gsuite_email_draft_delete` is `destructive`. And there is no send tool at any level, and no setting adds one: the server composes drafts and you press Send in Gmail. Calendar writes never notify anyone, so they touch only personal events with no attendees.
 
+## Choose the save roots
+
+`gsuite_email_attachment_save` writes only inside the directories listed in `MCP_GSUITE_SAVE_ROOTS`, and with none listed it refuses every save: there is no fallback to `~/Downloads`. List the folders an attachment may land in, separated by `:` (`;` on Windows). The first is where a save goes when it names no `directory`.
+
+The documented roots, in this order, are the owner's two sources stores, with no scratch folder:
+
+```text
+MCP_GSUITE_SAVE_ROOTS=~/Library/CloudStorage/OneDrive-Personal/sources-fam:~/Library/CloudStorage/OneDrive-Personal/sources-personal
+```
+
+So a save with no `directory` lands in `sources-fam`, and a caller names a folder in `sources-personal` to save there. Both folders must already exist, because the server never creates a root. When a save is refused, the error names the configured roots in full so that the caller can choose one; see [An attachment download is refused](troubleshooting.md#an-attachment-download-is-refused).
+
 ## Every environment variable
 
 | Name | Required | Default | Purpose |

@@ -11,7 +11,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - `gsuite_calendar_event_get` returns `showAs` and `reminders`.
 - Every trimmed event, in `gsuite_calendar_events_list` and in the create, update and delete-preview responses, carries `showAs` (`free` or `busy`) and `allDay`, true when the event's `start` is a date.
 - `MCP_GSUITE_SAVE_ROOTS` lists the directories `gsuite_email_attachment_save` may write into, separated by the OS path delimiter, with a leading `~` expanded.
-- `gsuite_email_attachment_save` takes an optional `directory`, such as a scratchpad or a sources-store folder, which must resolve inside a save root after symlinks; `outputPath` resolves against it and must stay inside it.
+- `gsuite_email_attachment_save` takes an optional `directory`, such as a folder in a sources store, which must resolve inside a save root after symlinks; `outputPath` resolves against it and must stay inside it.
 - `gsuite_email_attachment_save` returns `saveRoot` and `directory`, relative to that root, and the audit log records both as the event's `target`.
 
 ### Changed

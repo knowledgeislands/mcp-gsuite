@@ -187,7 +187,7 @@ Drive access is read-only by scope: the default set requests `drive.readonly`, s
 
 [^attach-metadata]: Backed by `messages.get(format=full)` — fetches the message part tree without downloading the attachment bytes. Returns `{messageId, attachmentId, filename, mimeType, sizeBytes}`.
 
-[^attach-save]: Returns `{messageId, path, sizeBytes, saveRoot, directory}`; the bytes never travel through the response. The optional `directory`, and `outputPath` within it, must resolve inside a root listed in `MCP_GSUITE_SAVE_ROOTS`, after symlinks, without `..`; it defaults to the first root, and with no roots configured every save is refused rather than falling back to `~/Downloads`. It writes to the local file system, so it registers at `write`, and it never overwrites: an existing file at the target is an error.
+[^attach-save]: Returns `{messageId, path, sizeBytes, saveRoot, directory}`; the bytes never travel through the response. The optional `directory`, and `outputPath` within it, must resolve inside a root listed in `MCP_GSUITE_SAVE_ROOTS`, after symlinks, without `..`; it defaults to the first root, and with no roots configured every save is refused rather than falling back to `~/Downloads`. The documented roots, in order, are `~/Library/CloudStorage/OneDrive-Personal/sources-fam` then `~/Library/CloudStorage/OneDrive-Personal/sources-personal`, with no scratch folder; see [Choose the save roots](./docs/guides/user/configuration.md#choose-the-save-roots). It writes to the local file system, so it registers at `write`, and it never overwrites: an existing file at the target is an error.
 
 [^thread-shape]: Each thread carries `id`, `snippet`, `messageCount`, latest-message headers, and the union of label ids across all messages.
 

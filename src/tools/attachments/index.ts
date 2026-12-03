@@ -90,7 +90,7 @@ export const registerAttachmentTools = (server: McpServer, cfg: Config): void =>
             .max(4096)
             .optional()
             .describe(
-              'Directory to save into, such as a scratchpad or a sources-store folder: absolute, or relative to the first save root. Must lie inside one of the roots in MCP_GSUITE_SAVE_ROOTS, after symlinks, and must not contain `..`; `outputPath` must stay inside it. Defaults to the first save root.'
+              'Directory to save into, such as a folder in a sources store: absolute, or relative to the first save root. Must lie inside one of the roots in MCP_GSUITE_SAVE_ROOTS, after symlinks, and must not contain `..`; `outputPath` must stay inside it. Defaults to the first save root.'
             )
         })
         .strict(),
