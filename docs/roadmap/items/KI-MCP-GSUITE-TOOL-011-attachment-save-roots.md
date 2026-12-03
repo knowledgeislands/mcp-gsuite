@@ -8,13 +8,12 @@ ki-component: tool-surface
 ki-priority: high
 ki-size: s
 ki-assignee: run/ferris-attachment-roots
-ki-horizon: now
-ki-status: awaiting-review
+ki-status: done
 ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: ea73f3c03becac4fa5e571480906dd27c13507e9
 ki-created-at: 2026-11-30T10:55:00Z
-ki-updated-at: 2026-12-03T09:23:34Z
+ki-updated-at: 2026-12-03T09:27:52Z
 ---
 
 # KI-MCP-GSUITE-TOOL-011: Attachment save roots
@@ -85,6 +84,10 @@ The goal is met: no save lands in `~/Downloads` unless an operator lists it as a
 
 Attachment saves go into configured roots, chosen per call, and are refused without one. No learning route is proposed.
 
+## Done
+
+Accepted 3 December 2026 by Kris on the review packet above.
+
 ## Discussion
 
 ### No roots configured
@@ -94,3 +97,7 @@ Requiring a root, rather than falling back to `~/Downloads`, follows the owner's
 ### Separate from MCP_GSUITE_DOWNLOAD_PATH
 
 The save roots are a new variable rather than a widened `MCP_GSUITE_DOWNLOAD_PATH`, matching `MCP_M365_ATTACHMENT_ROOTS` in `mcp-m365`, so that saving attacker-supplied bytes does not widen what draft attachments may read, and the other way round.
+
+### Acceptance
+
+SIGNOFF-QUICK a, sign-off bundle 1, Kris's voice room, 09:24 GMT.

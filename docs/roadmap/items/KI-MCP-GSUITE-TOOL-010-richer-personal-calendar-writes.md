@@ -8,13 +8,12 @@ ki-component: tool-surface
 ki-priority: medium
 ki-size: m
 ki-assignee: run/ferris-calendar
-ki-horizon: now
-ki-status: awaiting-review
+ki-status: done
 ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: e87bd875b8fe5b28c4e8b6971d080de730f774cd
 ki-created-at: 2026-11-28T11:10:30Z
-ki-updated-at: 2026-12-03T09:23:34Z
+ki-updated-at: 2026-12-03T09:30:55Z
 ---
 
 # KI-MCP-GSUITE-TOOL-010: Richer personal calendar writes
@@ -87,6 +86,10 @@ The goal is met for personal events, and the draft-only rules are untouched: att
 
 All-day entries, free or busy, and reminders are writable and readable, verified offline at full coverage. The delete tool already existed and is hidden by the daemon's `write` access level. No learning route is proposed.
 
+## Done
+
+Accepted 3 December 2026 by Kris on the review packet above.
+
 ## Discussion
 
 ### All-day input shape
@@ -100,3 +103,7 @@ The request named a new `gsuite_calendar_event_delete`. It has shipped since the
 ### Delete and the Bin
 
 GSUITE-CAL-DELETE a, settled on 3 December 2026, would move `gsuite_calendar_event_delete` to a write preset if Google's documentation confirmed that an event deleted through the API goes to Google Calendar's Bin for about 30 days. It does not confirm it. The [Calendar Help page on deleting an event](https://support.google.com/calendar/answer/37113?hl=en-GB) gives the Bin and its 30 days for events deleted in Calendar itself, and says nothing about the API. The [`events.delete` reference](https://developers.google.com/workspace/calendar/api/v3/reference/events/delete) says only "Deletes an event", and the [Events resource](https://developers.google.com/workspace/calendar/api/v3/reference/events) says a cancelled event on the organiser's calendar keeps its details "so that they can be restored (undeleted)" but "will eventually disappear", with no Bin and no period. The delete therefore stays `DESTRUCTIVE_REMOTE`, and no record was captured for the move.
+
+### Acceptance
+
+SIGNOFF-GSUITE-010 a, Kris's voice room, 09:27 GMT.
