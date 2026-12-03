@@ -71,6 +71,8 @@ Within the boundary above, on branch `ferris/calendar-allday-reminders`: all-day
 
 ### Verification
 
+After the rebase onto `main` and the 0.11.0 preparation, under `mise exec --` on 3 December 2026: `bunx biome check .` clean apart from one info notice; `bunx tsc -p tsconfig.json --noEmit` clean; knip passes with configuration hints only; `syncpack lint` and `rumdl check` clean; `bun run test:coverage` 28 files and 804 tests passed at 100% statements, branches, functions and lines, including the dependency rules; `bun run build` passed; `bun run ki:test:smoke` passed on both protocol eras with 52 tools and no sending tool. `ki repo audit` was not run in this session. No live Google calls.
+
 Before the rebase: `bunx tsc --noEmit` and `tsc -p tsconfig.build.json` passed; Biome was clean apart from one schema-version notice also on main; knip passed with configuration hints only; syncpack and rumdl were clean; the dependency rules passed in `src/boundaries.test.ts`; 778 tests passed at 100% statements, branches, functions and lines; `bun run ki:test:smoke` passed on both protocol eras with 52 tools and no sending tool. No live Google calls.
 
 ### Outstanding concerns
@@ -94,3 +96,7 @@ A bare `YYYY-MM-DD` in `start` or `end` means an all-day boundary and a timestam
 ### Delete was already there
 
 The request named a new `gsuite_calendar_event_delete`. It has shipped since the first release with the guard asked for and a dry run by default, annotated `DESTRUCTIVE_REMOTE`, so it registers only at `MCP_GSUITE_ACCESS_LEVEL=destructive`; the owner's daemon runs at `write`, which is why it looked missing. Raising the level also exposes the label, draft and filter deletes, so it is the owner's call.
+
+### Delete and the Bin
+
+GSUITE-CAL-DELETE a, settled on 3 December 2026, would move `gsuite_calendar_event_delete` to a write preset if Google's documentation confirmed that an event deleted through the API goes to Google Calendar's Bin for about 30 days. It does not confirm it. The [Calendar Help page on deleting an event](https://support.google.com/calendar/answer/37113?hl=en-GB) gives the Bin and its 30 days for events deleted in Calendar itself, and says nothing about the API. The [`events.delete` reference](https://developers.google.com/workspace/calendar/api/v3/reference/events/delete) says only "Deletes an event", and the [Events resource](https://developers.google.com/workspace/calendar/api/v3/reference/events) says a cancelled event on the organiser's calendar keeps its details "so that they can be restored (undeleted)" but "will eventually disappear", with no Bin and no period. The delete therefore stays `DESTRUCTIVE_REMOTE`, and no record was captured for the move.

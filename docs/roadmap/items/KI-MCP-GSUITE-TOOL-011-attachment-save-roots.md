@@ -69,6 +69,8 @@ Within the boundary above, on branch `ferris/calendar-allday-reminders`: `MCP_GS
 
 ### Verification
 
+After the rebase onto `main` and the 0.11.0 preparation, under `mise exec --` on 3 December 2026: `bunx biome check .` clean apart from one info notice; `bunx tsc -p tsconfig.json --noEmit` clean; knip passes with configuration hints only; `syncpack lint` and `rumdl check` clean; `bun run test:coverage` 28 files and 804 tests passed at 100% statements, branches, functions and lines, including the dependency rules; `bun run build` passed; `bun run ki:test:smoke` passed on both protocol eras with 52 tools and no sending tool. `ki repo audit` was not run in this session. No live Google calls.
+
 Before the rebase: `bunx tsc --noEmit` and `tsc -p tsconfig.build.json` passed; Biome was clean apart from the schema-version notice also on main; knip passed with configuration hints only; rumdl was clean; 804 tests passed at 100% statements, branches, functions and lines, including the dependency rules; `bun run ki:test:smoke` passed on both protocol eras with 52 tools and no sending tool; `bun run build` passed. No live Google calls.
 
 ### Outstanding concerns
