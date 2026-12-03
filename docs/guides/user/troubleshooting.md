@@ -81,7 +81,7 @@ Also check whether you are looking at one page of results: a paginated response 
 
 ## An attachment download is refused
 
-Two limits apply. An inline download is capped at 256 KiB of decoded bytes; above that the attachment must be written to disk with `gsuite_email_attachment_save`, which needs the `write` access level. And the save writes only inside the directories listed in `MCP_GSUITE_SAVE_ROOTS`: with none configured every save is refused, and a `directory` or `outputPath` that resolves outside them, lexically or through a symlink, or that contains a `..` segment, is rejected. A root that does not exist is never created, so create it first. The save also refuses to overwrite a file that is already there. The limits are adjustable — see [Configure the server](configuration.md).
+Two limits apply. An inline download is capped at 256 KiB of decoded bytes; above that the attachment must be written to disk with `gsuite_email_attachment_save`, which needs the `write` access level. And the save writes only inside the directories listed in `MCP_GSUITE_SAVE_ROOTS`: with none configured every save is refused, and a `directory` or `outputPath` that resolves outside them, lexically or through a symlink, or that contains a `..` segment, is rejected. The refusal names the configured roots as absolute paths, so you can see where a save may go. A root that does not exist is never created, so create it first. The save also refuses to overwrite a file that is already there. The limits are adjustable — see [Configure the server](configuration.md).
 
 ## Still stuck
 
