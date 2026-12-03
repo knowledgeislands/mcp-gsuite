@@ -14,7 +14,7 @@ ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: ea73f3c03becac4fa5e571480906dd27c13507e9
 ki-created-at: 2026-11-30T10:55:00Z
-ki-updated-at: 2026-12-03T03:31:30Z
+ki-updated-at: 2026-12-03T09:23:34Z
 ---
 
 # KI-MCP-GSUITE-TOOL-011: Attachment save roots
@@ -61,7 +61,7 @@ None: delivered by the Ferris background run `run/ferris-attachment-roots`, outs
 
 ### Delivered
 
-Within the boundary above, on branch `ferris/calendar-allday-reminders`: `MCP_GSUITE_SAVE_ROOTS`, the optional `directory` argument on `gsuite_email_attachment_save`, the first root as the default, refusal of every save when no root is configured, and `saveRoot` and `directory` in the result and the audit log. `EXPECTED_TOOLS` is unchanged. The branch was rebased onto `main` on 3 December 2026, so the baseline is the rebased capture commit `ea73f3c03becac4fa5e571480906dd27c13507e9`; the original baseline was `ef75bb7a7d47fe6f3cca216fa030ea3e682cb400`. Not landed, pushed, released or tagged.
+Within the boundary above, now on `main`: `MCP_GSUITE_SAVE_ROOTS`, the optional `directory` argument on `gsuite_email_attachment_save`, the first root as the default, refusal of every save when no root is configured, and `saveRoot` and `directory` in the result and the audit log. `EXPECTED_TOOLS` is unchanged. The branch, `ferris/calendar-allday-reminders`, was rebased onto `main` on 3 December 2026, so the baseline is the rebased capture commit `ea73f3c03becac4fa5e571480906dd27c13507e9`; the original baseline was `ef75bb7a7d47fe6f3cca216fa030ea3e682cb400`. It landed on `main` in `545a061`, is tagged `v0.11.0`, and is served on `sol` through mcporter, with the save roots applied by chezmoi `23ed2524`.
 
 ### Change Summary
 
@@ -75,7 +75,7 @@ Before the rebase: `bunx tsc --noEmit` and `tsc -p tsconfig.build.json` passed; 
 
 ### Outstanding concerns
 
-The change is breaking for any configuration without `MCP_GSUITE_SAVE_ROOTS`: the owner's `kb-mcp-gsuite` entry sets none, so it needs the variable before 0.11.0 is deployed, or every save is refused. A refusal names the configured roots, which are absolute paths, because the caller needs them to choose a directory. `gsuite_email_message_raw` still defaults to `~/Downloads` through `MCP_GSUITE_DOWNLOAD_PATH`, and draft attachments can be read only from there, so a file saved into a save root cannot be attached to a draft; KI-MCP-GSUITE-TOOL-012 carries that. `ki-project` is absent.
+The change is breaking for any configuration without `MCP_GSUITE_SAVE_ROOTS`: the owner's `kb-mcp-gsuite` entry needed the variable before 0.11.0 was deployed, or every save would be refused, and chezmoi `23ed2524` now sets it. A refusal names the configured roots, which are absolute paths, because the caller needs them to choose a directory. `gsuite_email_message_raw` still defaults to `~/Downloads` through `MCP_GSUITE_DOWNLOAD_PATH`, and draft attachments can be read only from there, so a file saved into a save root cannot be attached to a draft; KI-MCP-GSUITE-TOOL-012 carries that. `ki-project` is absent.
 
 ### Post-change review
 

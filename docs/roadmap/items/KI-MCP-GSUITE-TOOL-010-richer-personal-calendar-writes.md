@@ -14,7 +14,7 @@ ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: e87bd875b8fe5b28c4e8b6971d080de730f774cd
 ki-created-at: 2026-11-28T11:10:30Z
-ki-updated-at: 2026-12-03T03:31:30Z
+ki-updated-at: 2026-12-03T09:23:34Z
 ---
 
 # KI-MCP-GSUITE-TOOL-010: Richer personal calendar writes
@@ -63,7 +63,7 @@ None: delivered by the Ferris background run `run/ferris-calendar`, outside a wo
 
 ### Delivered
 
-Within the boundary above, on branch `ferris/calendar-allday-reminders`: all-day `start` and `end` as ISO dates with an exclusive end, `showAs` and `reminders` on `gsuite_calendar_event_create` and `gsuite_calendar_event_update`, `showAs` and `reminders` read back by `gsuite_calendar_event_get`, and `showAs` and `allDay` on every trimmed event, so `gsuite_calendar_events_list` and the write responses read them back too. No new tool: `gsuite_calendar_event_delete` already meets the request, so `EXPECTED_TOOLS` is unchanged. The branch was rebased onto `main` on 3 December 2026, so the baseline is the rebased capture commit `e87bd875b8fe5b28c4e8b6971d080de730f774cd`; the original baseline was `ca44a5f329b98af026ac612d7d7f90451a995432`. Not landed, pushed, released or tagged.
+Within the boundary above, now on `main`: all-day `start` and `end` as ISO dates with an exclusive end, `showAs` and `reminders` on `gsuite_calendar_event_create` and `gsuite_calendar_event_update`, `showAs` and `reminders` read back by `gsuite_calendar_event_get`, and `showAs` and `allDay` on every trimmed event, so `gsuite_calendar_events_list` and the write responses read them back too. No new tool: `gsuite_calendar_event_delete` already meets the request, so `EXPECTED_TOOLS` is unchanged. The branch, `ferris/calendar-allday-reminders`, was rebased onto `main` on 3 December 2026, so the baseline is the rebased capture commit `e87bd875b8fe5b28c4e8b6971d080de730f774cd`; the original baseline was `ca44a5f329b98af026ac612d7d7f90451a995432`. It landed on `main` in `eb20482` and `ff0b94a`, is tagged `v0.11.0`, and is served on `sol` through mcporter.
 
 ### Change Summary
 
