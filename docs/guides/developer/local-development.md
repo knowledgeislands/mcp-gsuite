@@ -5,7 +5,9 @@ With this guide you can run the Google Workspace MCP server and its OAuth helper
 ## Before you begin
 
 - [Bun](https://bun.sh) 1.3 or later for the dev loop; Node.js 22 or later runs the built output.
+
 - `bun install` once, which also installs the Git hooks.
+
 - A `.env.development` with your Google OAuth credentials, if you intend to exercise anything beyond `gsuite_about`:
 
   ```bash
