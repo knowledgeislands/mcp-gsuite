@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-03
+
+Calendar writes gain all-day entries, free or busy, and reminders, and attachment saves move into configured roots. **Breaking** for any configuration without `MCP_GSUITE_SAVE_ROOTS`: from this release every `gsuite_email_attachment_save` is refused until at least one root is set, and nothing is saved to `~/Downloads`.
+
 ### Added
 
 - `gsuite_calendar_event_create` and `gsuite_calendar_event_update` take ISO dates for `start` and `end` to make an all-day event, whose end date is exclusive; they refuse a date paired with a timestamp, an impossible date or time, and an end that is not after the start, checking a single new boundary on update against the event's other one.
