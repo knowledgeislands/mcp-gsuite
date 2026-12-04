@@ -44,8 +44,12 @@ const probe = (): ReadOnlyProbe => ({
   profile: vi.fn().mockResolvedValue(EMAIL),
   labels: vi.fn().mockResolvedValue({ structuredContent: { labels: [] } }),
   calendar: vi.fn().mockResolvedValue({ structuredContent: { events: [] } }),
-  drive: vi.fn().mockResolvedValue({ structuredContent: { files: [] } })
+  drive: vi.fn().mockResolvedValue({ structuredContent: { files: [] } }),
+  contacts: vi.fn().mockResolvedValue({ structuredContent: { contacts: [] } }),
+  contact: vi.fn()
 })
+
+const CONTACT = { resourceName: 'people/c1', etag: '%EgUBAgMEBy4aBAECBQci' }
 
 const noProvider = async (reason: string) => {
   const factory = vi.fn(() => probe())
@@ -173,6 +177,7 @@ describe('identity, counts and privacy', () => {
       expect(reads.labels).not.toHaveBeenCalled()
       expect(reads.calendar).not.toHaveBeenCalled()
       expect(reads.drive).not.toHaveBeenCalled()
+      expect(reads.contacts).not.toHaveBeenCalled()
     }
   )
 
@@ -183,7 +188,9 @@ describe('identity, counts and privacy', () => {
       identityVerified: true,
       labels: 0,
       calendarEvents: 0,
-      driveFiles: 0
+      driveFiles: 0,
+      contacts: 0,
+      contactEtagChecked: false
     })
   })
 
@@ -192,22 +199,57 @@ describe('identity, counts and privacy', () => {
     vi.mocked(reads.labels).mockResolvedValue({ structuredContent: { labels: [{ name: SECRET }] } })
     vi.mocked(reads.calendar).mockResolvedValue({ structuredContent: { events: [{ summary: SECRET }, {}] } })
     vi.mocked(reads.drive).mockResolvedValue({ structuredContent: { files: [{ name: SECRET }] } })
+    vi.mocked(reads.contacts).mockResolvedValue({
+      structuredContent: { contacts: [{ ...CONTACT, displayName: SECRET }] }
+    })
+    vi.mocked(reads.contact).mockResolvedValue({ structuredContent: { ...CONTACT, displayName: SECRET } })
     expect(await runReadOnlyIntegration(env, () => reads)).toEqual({
       ok: true,
       identityVerified: true,
       labels: 1,
       calendarEvents: 2,
-      driveFiles: 1
+      driveFiles: 1,
+      contacts: 1,
+      contactEtagChecked: true
     })
+    expect(reads.contact).toHaveBeenCalledWith(CONTACT.resourceName)
   })
 
-  it.each(['profile', 'labels', 'calendar', 'drive'] as const)(
+  it('fails with `etag` when the contact read alone carries another etag than the list', async () => {
+    const reads = probe()
+    vi.mocked(reads.contacts).mockResolvedValue({ structuredContent: { contacts: [CONTACT] } })
+    vi.mocked(reads.contact).mockResolvedValue({ structuredContent: { ...CONTACT, etag: '%other' } })
+    expect(await runReadOnlyIntegration(env, () => reads)).toEqual({ ok: false, reason: 'etag' })
+  })
+
+  it.each([
+    ['no resource name', { etag: CONTACT.etag }],
+    ['a resource name that is not a contact', { ...CONTACT, resourceName: 'contactGroups/1' }],
+    ['no etag', { resourceName: CONTACT.resourceName }],
+    ['an empty etag', { ...CONTACT, etag: '' }],
+    ['a non-object', SECRET]
+  ])('fails as a provider error, without the get, for a listed contact with %s', async (_what, listed) => {
+    const reads = probe()
+    vi.mocked(reads.contacts).mockResolvedValue({ structuredContent: { contacts: [listed] } })
+    expect(await runReadOnlyIntegration(env, () => reads)).toEqual({ ok: false, reason: 'provider' })
+    expect(reads.contact).not.toHaveBeenCalled()
+  })
+
+  it('fails as a provider error when the contact get fails', async () => {
+    const reads = probe()
+    vi.mocked(reads.contacts).mockResolvedValue({ structuredContent: { contacts: [CONTACT] } })
+    vi.mocked(reads.contact).mockResolvedValue({ isError: true })
+    expect(await runReadOnlyIntegration(env, () => reads)).toEqual({ ok: false, reason: 'provider' })
+  })
+
+  it.each(['profile', 'labels', 'calendar', 'drive', 'contacts', 'contact'] as const)(
     'suppresses provider exceptions in %s and stops subsequent calls',
     async (method) => {
       const reads = probe()
+      vi.mocked(reads.contacts).mockResolvedValue({ structuredContent: { contacts: [CONTACT] } })
       vi.mocked(reads[method]).mockRejectedValue(new Error(SECRET))
       expect(await runReadOnlyIntegration(env, () => reads)).toEqual({ ok: false, reason: 'provider' })
-      const order = ['profile', 'labels', 'calendar', 'drive'] as const
+      const order = ['profile', 'labels', 'calendar', 'drive', 'contacts', 'contact'] as const
       for (const subsequent of order.slice(order.indexOf(method) + 1)) expect(reads[subsequent]).not.toHaveBeenCalled()
     }
   )
@@ -219,13 +261,16 @@ describe('identity, counts and privacy', () => {
     ['labels', { structuredContent: { labels: 'private' } }],
     ['labels', { structuredContent: { labels: Array(10_001).fill(SECRET) } }],
     ['calendar', { structuredContent: { events: Array(6).fill(SECRET) } }],
-    ['drive', { structuredContent: { files: Array(6).fill(SECRET) } }]
+    ['drive', { structuredContent: { files: Array(6).fill(SECRET) } }],
+    ['contacts', { structuredContent: { contacts: [CONTACT, CONTACT] } }]
   ] as const)('rejects invalid or excessive %s results', async (method, value) => {
     const reads = probe()
     vi.mocked(reads[method]).mockResolvedValue(value)
     expect(await runReadOnlyIntegration(env, () => reads)).toEqual({ ok: false, reason: 'provider' })
     if (method === 'labels') expect(reads.calendar).not.toHaveBeenCalled()
-    if (method !== 'drive') expect(reads.drive).not.toHaveBeenCalled()
+    if (method !== 'drive' && method !== 'contacts') expect(reads.drive).not.toHaveBeenCalled()
+    if (method !== 'contacts') expect(reads.contacts).not.toHaveBeenCalled()
+    expect(reads.contact).not.toHaveBeenCalled()
   })
 
   it('accepts exact maximum counts', async () => {
@@ -238,7 +283,9 @@ describe('identity, counts and privacy', () => {
       identityVerified: true,
       labels: 10_000,
       calendarEvents: 5,
-      driveFiles: 5
+      driveFiles: 5,
+      contacts: 0,
+      contactEtagChecked: false
     })
   })
 })
@@ -266,6 +313,9 @@ describe('offline real SDK transport', () => {
     if (url.pathname.endsWith('/labels')) return { labels: [{ id: 'INBOX', name: SECRET }] }
     if (url.pathname.endsWith('/events')) return { items: [{ id: SECRET }] }
     if (url.pathname.endsWith('/files')) return { files: [{ id: SECRET }] }
+    if (url.pathname.endsWith('/people/me/connections'))
+      return { connections: [{ ...CONTACT, names: [{ displayName: SECRET }] }], totalItems: 1 }
+    if (url.pathname === `/v1/${CONTACT.resourceName}`) return { ...CONTACT, names: [{ displayName: SECRET }] }
     throw new Error(`Unexpected synthetic endpoint: ${url}`)
   }
 
@@ -292,22 +342,31 @@ describe('offline real SDK transport', () => {
       identityVerified: true,
       labels: 1,
       calendarEvents: 1,
-      driveFiles: 1
+      driveFiles: 1,
+      contacts: 1,
+      contactEtagChecked: true
     })
-    expect(calls).toHaveLength(4)
-    expect(calls.map((call) => call.method)).toEqual(['GET', 'GET', 'GET', 'GET'])
+    expect(calls).toHaveLength(6)
+    expect(calls.map((call) => call.method)).toEqual(['GET', 'GET', 'GET', 'GET', 'GET', 'GET'])
     const urls = calls.map((call) => new URL(String(call.url)))
     expect(urls.map((url) => url.pathname)).toEqual([
       '/gmail/v1/users/me/profile',
       '/gmail/v1/users/me/labels',
       '/calendar/v3/calendars/primary/events',
-      '/drive/v3/files'
+      '/drive/v3/files',
+      '/v1/people/me/connections',
+      `/v1/${CONTACT.resourceName}`
     ])
     expect(urls[0]?.searchParams.get('fields')).toBe('emailAddress')
     expect(urls[2]?.searchParams.get('maxResults')).toBe('5')
     expect(urls[3]?.searchParams.get('pageSize')).toBe('5')
     expect(urls[3]?.searchParams.get('fields')).toBe('files(id,name,mimeType,modifiedTime)')
     expect(urls[3]?.searchParams.get('q')).toBe("'root' in parents and trashed = false")
+    // One contact is listed, then read alone with the same fields and source.
+    expect(urls[4]?.searchParams.get('pageSize')).toBe('1')
+    for (const param of ['personFields', 'sources'])
+      expect(urls[5]?.searchParams.getAll(param)).toEqual(urls[4]?.searchParams.getAll(param))
+    expect(urls[5]?.searchParams.get('personFields')).toContain('metadata')
     expect(calls.every((call) => new Headers(call.headers).get('authorization') === `Bearer ${SECRET}`)).toBe(true)
     expect(getAuthorizedClient(ordinaryAuth).credentials.access_token).toBe('stale-synthetic-token')
   })
@@ -350,7 +409,7 @@ describe('offline real SDK transport', () => {
         ? { access_token: 'synthetic-refreshed', expires_in: 3600, token_type: 'Bearer' }
         : payload(url)
     expect((await runReadOnlyIntegration(env, transportFactory(calls, refreshedPayload))).ok).toBe(true)
-    expect(calls).toHaveLength(5)
+    expect(calls).toHaveLength(7)
     expect(calls[0]?.method).toBe('POST')
     expect(String(calls[0]?.url)).toBe('https://oauth2.googleapis.com/token')
     expect(JSON.parse(fs.readFileSync(tokenPath, 'utf8'))).toMatchObject({

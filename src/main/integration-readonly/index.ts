@@ -4,6 +4,7 @@ import path from 'node:path'
 import { type Config, GSUITE_DEFAULT_SCOPES } from '../../config/index.js'
 import { resetAuthClient } from '../auth/index.js'
 import { listEvents } from '../calendar/index.js'
+import { getContact, listContacts } from '../contacts/index.js'
 import { listFiles } from '../drive-client/index.js'
 import { getAuthorizedClient, gmailService } from '../google-client/index.js'
 import { listLabels } from '../labels/index.js'
@@ -18,11 +19,21 @@ export interface ReadOnlyProbe {
   labels(): Promise<ReadResult>
   calendar(): Promise<ReadResult>
   drive(): Promise<ReadResult>
+  contacts(): Promise<ReadResult>
+  contact(resourceName: string): Promise<ReadResult>
 }
 
 export type IntegrationOutcome =
-  | { ok: true; identityVerified: true; labels: number; calendarEvents: number; driveFiles: number }
-  | { ok: false; reason: 'disabled' | 'configuration' | 'credentials' | 'identity' | 'provider' }
+  | {
+      ok: true
+      identityVerified: true
+      labels: number
+      calendarEvents: number
+      driveFiles: number
+      contacts: number
+      contactEtagChecked: boolean
+    }
+  | { ok: false; reason: 'disabled' | 'configuration' | 'credentials' | 'identity' | 'provider' | 'etag' }
 
 /** Reuse production auth, Google SDK and read handlers rather than a second client. */
 export const createReadOnlyProbe = (cfg: Config): ReadOnlyProbe => {
@@ -33,14 +44,29 @@ export const createReadOnlyProbe = (cfg: Config): ReadOnlyProbe => {
       (await gmailService(cfg.auth).users.getProfile({ userId: 'me', fields: 'emailAddress' })).data.emailAddress,
     labels: () => listLabels(cfg),
     calendar: () => listEvents(cfg, { calendarId: 'primary', maxResults: 5 }),
-    drive: () => listFiles(cfg, { folderId: 'root', pageSize: 5 })
+    drive: () => listFiles(cfg, { folderId: 'root', pageSize: 5 }),
+    contacts: () => listContacts(cfg, { pageSize: 1 }),
+    contact: (resourceName) => getContact(cfg, { resourceName })
   }
 }
 
-const count = (result: ReadResult, field: string, maximum: number): number => {
+const items = (result: ReadResult, field: string, maximum: number): unknown[] => {
   const values = result.structuredContent?.[field]
   if (result.isError || !Array.isArray(values) || values.length > maximum) throw new Error('Invalid read result')
-  return values.length
+  return values
+}
+
+const count = (result: ReadResult, field: string, maximum: number): number => items(result, field, maximum).length
+
+/**
+ * The one listed contact's resource name and etag, which the probe reads the
+ * contact by. Anything else is an invalid read result.
+ */
+const listedContact = (first: unknown): { resourceName: string; etag: string } => {
+  const { resourceName, etag } = (typeof first === 'object' && first !== null ? first : {}) as Record<string, unknown>
+  if (typeof resourceName !== 'string' || !resourceName.startsWith('people/') || typeof etag !== 'string' || !etag)
+    throw new Error('Invalid read result')
+  return { resourceName, etag }
 }
 
 /**
@@ -127,7 +153,26 @@ export const runReadOnlyIntegration = async (
     const labels = count(await probe.labels(), 'labels', 10_000)
     const calendarEvents = count(await probe.calendar(), 'events', 5)
     const driveFiles = count(await probe.drive(), 'files', 5)
-    return { ok: true, identityVerified: true, labels, calendarEvents, driveFiles }
+    // The contact date update trusts that a contact read alone carries the
+    // same etag as the list returned: list one contact, read it with the same
+    // fields and source, and compare the two.
+    const listed = items(await probe.contacts(), 'contacts', 1)
+    const contacts = listed.length
+    if (contacts === 1) {
+      const { resourceName, etag } = listedContact(listed[0])
+      const read = await probe.contact(resourceName)
+      if (read.isError) throw new Error('Invalid read result')
+      if (read.structuredContent?.etag !== etag) return { ok: false, reason: 'etag' }
+    }
+    return {
+      ok: true,
+      identityVerified: true,
+      labels,
+      calendarEvents,
+      driveFiles,
+      contacts,
+      contactEtagChecked: contacts === 1
+    }
   } catch {
     // Google errors may include request headers, tokens and mailbox content.
     return { ok: false, reason }

@@ -11,6 +11,7 @@ Google Contacts joins the server, so a person's birthday and significant dates, 
 - `gsuite_contacts_list`, `gsuite_contacts_search` and `gsuite_contact_get` read Google Contacts through the People API, each contact with its `etag`, names, emails, phones, `birthday` and significant `dates`, as `YYYY-MM-DD` or `--MM-DD` when the year is unknown, or as Google holds them when partial or free text. Paging the list needs the same `pageSize` and `sortOrder` with each `pageToken`.
 - `gsuite_contact_dates_update`, at `write`, sets or clears a contact's birthday and its significant dates by type. It requires the contact's `etag` and refuses the write when the contact has changed since it was read, changes only the dates named, sending other dates back exactly as read and keeping every other field, and previews with `dry_run: true`. It writes Google's `anniversary` and `other` in lower case, refuses to fold several dates of one type into one unless given `replace_all: true`, and reports how many dates it `replaced`.
 - `gsuite_contact_create`, at `write`, creates a contact with a name and, optionally, emails, phones, a birthday and significant dates.
+- The gated read-only probe, `self:test:integration:readonly`, lists one contact and reads it alone with the same fields, failing with `etag` if the two etags differ, so the etag the date update checks can be proven against Google.
 
 ### Changed
 
