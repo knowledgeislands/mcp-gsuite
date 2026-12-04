@@ -8,7 +8,7 @@ ki-theme: foundations
 ki-component: tool-surface
 ki-priority: high
 ki-size: m
-ki-assignee: run/ferris-gsuite-contacts
+ki-assignee: work/ki.tools
 ki-horizon: now
 ki-status: awaiting-review
 ki-blocks: []
@@ -60,7 +60,7 @@ mcp-gsuite.
 
 ### Package
 
-None: delivered by the Ferris background run `run/ferris-gsuite-contacts`, outside a work package, as KI-MCP-GSUITE-TOOL-011 was. The ledger's `ki-work` is `ki.sop.tools`.
+Pulled into `ki.tools`, step 9 of its Tool gates (13) change.
 
 ## Review
 
