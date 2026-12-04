@@ -93,11 +93,15 @@ const trimContact = (p: Person) => {
   }
 }
 
+// Google's predefined significant date types. Google recognises them only in
+// lower case: any other casing would be stored as a custom label.
+const PREDEFINED_TYPES = new Set(['anniversary', 'other'])
+
 /**
  * Validate the significant dates a caller names, before any API call: each has
- * a type, no type is named twice (matched case-insensitively, as Google's own
- * `anniversary` and `other` are lower case), and a birthday goes through
- * `birthday` rather than becoming a significant date.
+ * a type, no type is named twice (matched case-insensitively), and a birthday
+ * goes through `birthday` rather than becoming a significant date. A
+ * predefined type is written in Google's lower case; a custom label as given.
  */
 const normaliseDates = (dates: DateChange[]) => {
   const seen = new Set<string>()
@@ -108,9 +112,11 @@ const normaliseDates = (dates: DateChange[]) => {
     if (key === 'birthday') throw new Error('Set a birthday with `birthday`, not as a significant date.')
     if (seen.has(key)) throw new Error(`Name each significant date type once: ${key}.`)
     seen.add(key)
-    return { type: name, key, date: date === null ? null : parseContactDate(date) }
+    return { type: PREDEFINED_TYPES.has(key) ? key : name, key, date: date === null ? null : parseContactDate(date) }
   })
 }
+
+const typeKey = (e: people_v1.Schema$Event) => (e.type ?? '').toLowerCase()
 
 /** The People API events for the dates being set; a removal adds none. */
 const eventsFor = (changes: ReturnType<typeof normaliseDates>): people_v1.Schema$Event[] =>
@@ -185,8 +191,16 @@ export const updateContactDates = async (
     etag,
     birthday,
     dates,
+    replace_all,
     dry_run
-  }: { resourceName: string; etag: string; birthday?: string | null; dates?: DateChange[]; dry_run?: boolean }
+  }: {
+    resourceName: string
+    etag: string
+    birthday?: string | null
+    dates?: DateChange[]
+    replace_all?: boolean
+    dry_run?: boolean
+  }
 ) => {
   try {
     if (birthday === undefined && !dates?.length) {
@@ -211,12 +225,26 @@ export const updateContactDates = async (
       fields.push('birthdays')
       requestBody.birthdays = birthdayDate === null ? [] : [{ date: birthdayDate }]
     }
+    let replaced = 0
     if (changes.length > 0) {
       fields.push('events')
+      const events = current.events ?? []
+      // A contact can hold several dates of one type. Collapsing them into the
+      // one date given loses the rest, so that needs the caller's say-so.
+      for (const { key } of changes) {
+        const matches = events.filter((e) => typeKey(e) === key).length
+        if (matches > 1 && !replace_all) {
+          throw new Error(
+            `The contact has ${matches} significant dates of type ${key}, so nothing was written. ` +
+              'Pass `replace_all: true` to replace or remove all of them, or change them one by one in Google Contacts.'
+          )
+        }
+        replaced += matches
+      }
+      // Every date of a type not named is sent back exactly as Google returned
+      // it, including one with no date value, so nothing else is lost or altered.
       const named = new Set(changes.map((c) => c.key))
-      const kept = (current.events ?? [])
-        .filter((e) => !named.has((e.type ?? '').toLowerCase()))
-        .map((e) => (e.type ? { type: e.type, date: e.date } : { date: e.date }))
+      const kept = events.filter((e) => !named.has(typeKey(e)))
       requestBody.events = [...kept, ...eventsFor(changes)]
     }
 
@@ -226,7 +254,7 @@ export const updateContactDates = async (
         birthday: requestBody.birthdays ? birthdayOf(requestBody) : before.birthday,
         dates: requestBody.events ? datesOf(requestBody) : before.dates
       }
-      return jsonResult({ resourceName, etag, dry_run: true, updated: false, before, after })
+      return jsonResult({ resourceName, etag, dry_run: true, updated: false, replaced, before, after })
     }
     const res = await people.people.updateContact({
       resourceName,
@@ -240,6 +268,7 @@ export const updateContactDates = async (
       etag: res.data.etag ?? '',
       dry_run: false,
       updated: true,
+      replaced,
       before,
       after: { birthday: birthdayOf(res.data), dates: datesOf(res.data) }
     })

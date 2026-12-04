@@ -259,6 +259,7 @@ describe('updateContactDates', () => {
       etag: '%new',
       dry_run: false,
       updated: true,
+      replaced: 1,
       before: {
         birthday: '1815-12-10',
         dates: [
@@ -287,7 +288,7 @@ describe('updateContactDates', () => {
     expect(call.requestBody.birthdays).toEqual([{ date: { month: 12, day: 10 } }])
     expect(call.requestBody).not.toHaveProperty('events')
     expect(r.before.birthday).toBeNull()
-    expect(r).toMatchObject({ etag: '', updated: true, after: { birthday: null, dates: [] } })
+    expect(r).toMatchObject({ etag: '', updated: true, replaced: 0, after: { birthday: null, dates: [] } })
   })
 
   it('clears the birthday and removes a significant date when given null', async () => {
@@ -330,6 +331,111 @@ describe('updateContactDates', () => {
       { date: { month: 1, day: 2 } },
       { type: 'anniversary', date: { year: 2010, month: 6, day: 12 } }
     ])
+  })
+
+  it("writes Google's predefined types in lower case and keeps a custom label as given", async () => {
+    people.people.get.mockResolvedValue({ data: ada({ events: [] }) })
+    people.people.updateContact.mockResolvedValue({ data: {} })
+
+    await updateContactDates(cfg, {
+      resourceName: 'people/c111',
+      etag: ETAG,
+      dates: [
+        { type: 'Anniversary', date: '2010-06-12' },
+        { type: ' OTHER ', date: '--01-01' },
+        { type: 'Name Day', date: '--03-01' }
+      ]
+    })
+
+    expect(people.people.updateContact.mock.calls[0][0].requestBody.events).toEqual([
+      { type: 'anniversary', date: { year: 2010, month: 6, day: 12 } },
+      { type: 'other', date: { month: 1, day: 1 } },
+      { type: 'Name Day', date: { month: 3, day: 1 } }
+    ])
+  })
+
+  describe('when a named type matches more than one date', () => {
+    const twoAnniversaries = () =>
+      ada({
+        events: [
+          { type: 'anniversary', date: { year: 1835, month: 7, day: 8 } },
+          { type: 'Anniversary', date: { year: 1840, month: 1, day: 1 } },
+          { type: 'Name day', date: { month: 3, day: 1 } }
+        ]
+      })
+
+    it.each([
+      ['setting', '2010-06-12'],
+      ['removing', null]
+    ])('refuses %s the type without `replace_all`, writing nothing', async (_what, date) => {
+      people.people.get.mockResolvedValue({ data: twoAnniversaries() })
+
+      for (const flags of [{}, { replace_all: false }, { dry_run: true }]) {
+        const r = await updateContactDates(cfg, {
+          resourceName: 'people/c111',
+          etag: ETAG,
+          dates: [{ type: 'anniversary', date }],
+          ...flags
+        })
+        expect(r).toMatchObject({ isError: true })
+        expect(textOf(r)).toMatch(/2 significant dates of type anniversary/)
+        expect(textOf(r)).toMatch(/nothing was written/)
+        expect(textOf(r)).toMatch(/`replace_all: true`/)
+      }
+      expect(people.people.updateContact).not.toHaveBeenCalled()
+    })
+
+    it('replaces every date of the type with `replace_all: true` and reports how many', async () => {
+      people.people.get.mockResolvedValue({ data: twoAnniversaries() })
+      people.people.updateContact.mockResolvedValue({ data: {} })
+
+      const r = json(
+        await updateContactDates(cfg, {
+          resourceName: 'people/c111',
+          etag: ETAG,
+          dates: [{ type: 'anniversary', date: '2010-06-12' }],
+          replace_all: true
+        })
+      )
+
+      expect(people.people.updateContact.mock.calls[0][0].requestBody.events).toEqual([
+        { type: 'Name day', date: { month: 3, day: 1 } },
+        { type: 'anniversary', date: { year: 2010, month: 6, day: 12 } }
+      ])
+      expect(r).toMatchObject({ updated: true, replaced: 2 })
+
+      const preview = json(
+        await updateContactDates(cfg, {
+          resourceName: 'people/c111',
+          etag: ETAG,
+          dates: [{ type: 'anniversary', date: null }],
+          replace_all: true,
+          dry_run: true
+        })
+      )
+      expect(preview).toMatchObject({ dry_run: true, replaced: 2, after: { dates: [{ type: 'Name day' }] } })
+    })
+  })
+
+  it('keeps a date with no date value exactly as Google returned it', async () => {
+    const dateless = { type: 'other', formattedType: 'Other', metadata: { source: { type: 'CONTACT', id: '111' } } }
+    const custom = { type: 'Name day', formattedType: 'Name day', date: { month: 3, day: 1 } }
+    people.people.get.mockResolvedValue({ data: ada({ events: [dateless, custom, {}] }) })
+    people.people.updateContact.mockResolvedValue({ data: {} })
+
+    const r = json(
+      await updateContactDates(cfg, {
+        resourceName: 'people/c111',
+        etag: ETAG,
+        dates: [{ type: 'anniversary', date: '2010-06-12' }]
+      })
+    )
+
+    const events = people.people.updateContact.mock.calls[0][0].requestBody.events
+    expect(events).toEqual([dateless, custom, {}, { type: 'anniversary', date: { year: 2010, month: 6, day: 12 } }])
+    // The kept entries are sent as read: no `date: undefined` is added to them.
+    expect(events[0]).not.toHaveProperty('date')
+    expect(r.replaced).toBe(0)
   })
 
   it('refuses a stale etag without writing', async () => {
@@ -377,6 +483,7 @@ describe('updateContactDates', () => {
       etag: ETAG,
       dry_run: true,
       updated: false,
+      replaced: 1,
       before: {
         birthday: '1815-12-10',
         dates: [
@@ -496,6 +603,14 @@ describe('createContact', () => {
       birthdays: [{ date: { year: 1815, month: 12, day: 10 } }],
       events: [{ type: 'anniversary', date: { year: 1835, month: 7, day: 8 } }]
     })
+  })
+
+  it("writes Google's predefined types in lower case", async () => {
+    people.people.createContact.mockResolvedValue({ data: {} })
+    await createContact(cfg, { givenName: 'Ada', dates: [{ type: 'ANNIVERSARY', date: '1835-07-08' }] })
+    expect(people.people.createContact.mock.calls[0][0].requestBody.events).toEqual([
+      { type: 'anniversary', date: { year: 1835, month: 7, day: 8 } }
+    ])
   })
 
   it('leaves out empty email and phone lists', async () => {

@@ -83,7 +83,7 @@ Drive access is read-only by scope: the default scope set requests `drive.readon
 
 > "Put Ada's birthday, 10 December 1815, and her wedding anniversary on her contact."
 
-`gsuite_contacts_search` finds the contact by a prefix of her name, and `gsuite_contact_get` returns its `etag`. `gsuite_contact_dates_update` then takes that etag with `birthday: "1815-12-10"` and `dates: [{type: "anniversary", date: "1835-07-08"}]`; a date whose year is unknown is written `--12-10`. It changes only the birthday and the anniversary, keeping any other significant dates and every other field, and refuses the write if the contact has changed since it was read, so read it again and retry. `dry_run: true` shows the before and after first, and `date: null` or `birthday: null` removes a date.
+`gsuite_contacts_search` finds the contact by a prefix of her name, and `gsuite_contact_get` returns its `etag`. `gsuite_contact_dates_update` then takes that etag with `birthday: "1815-12-10"` and `dates: [{type: "anniversary", date: "1835-07-08"}]`; a date whose year is unknown is written `--12-10`. It changes only the birthday and the anniversary, keeping any other significant dates and every other field, and refuses the write if the contact has changed since it was read, so read it again and retry. `dry_run: true` shows the before and after first, and `date: null` or `birthday: null` removes a date. If she has two anniversaries on the contact, the call is refused rather than folding them into one; pass `replace_all: true` only when replacing both is what you mean, and `replaced` in the result says how many dates went.
 
 ## Recovery
 

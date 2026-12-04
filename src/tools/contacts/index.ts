@@ -45,6 +45,7 @@ const updateDatesOutput = z.object({
   etag: z.string(),
   dry_run: z.boolean(),
   updated: z.boolean(),
+  replaced: z.number(),
   before: datesState,
   after: datesState
 })
@@ -74,7 +75,9 @@ const dateTypeSchema = z
   .string()
   .min(1)
   .max(128)
-  .describe('Significant date type: `anniversary`, `other`, or a custom label such as `Name day`.')
+  .describe(
+    'Significant date type: `anniversary`, `other` (written in lower case whatever the casing given), or a custom label such as `Name day`.'
+  )
 
 const pageTokenSchema = z.string().min(1).max(4096)
 
@@ -108,7 +111,7 @@ export const registerContactTools = (server: McpServer, cfg: Config): void => {
     'gsuite_contact_dates_update',
     {
       description:
-        'Set or clear a contact’s birthday and significant dates, such as an anniversary, changing nothing else on the contact. Requires the `etag` from a read; if the contact has changed since, the write is refused. `birthday` sets the birthday, or clears it with `null`. Each `dates` entry sets the date of its type, replacing any date of that type, or removes it with `date: null`; dates of other types are kept. Dates are `YYYY-MM-DD`, or `--MM-DD` when the year is unknown. `dry_run: true` returns the change without writing. Returns `{resourceName, etag, dry_run, updated, before, after}`, with the new `etag` after a write.',
+        'Set or clear a contact’s birthday and significant dates, such as an anniversary, changing nothing else on the contact. Requires the `etag` from a read; if the contact has changed since, the write is refused. `birthday` sets the birthday, or clears it with `null`. Each `dates` entry sets the date of its type, replacing the date of that type, or removes it with `date: null`; types match without regard to case, and dates of other types are kept exactly as they are. When the contact holds more than one date of a named type, the call is refused unless `replace_all: true`, which replaces or removes all of them. Dates are `YYYY-MM-DD`, or `--MM-DD` when the year is unknown. `dry_run: true` returns the change without writing. Returns `{resourceName, etag, dry_run, updated, replaced, before, after}`: `replaced` counts the existing significant dates replaced or removed, and `etag` is the new one after a write.',
       inputSchema: z
         .object({
           resourceName: resourceNameSchema,
@@ -126,6 +129,12 @@ export const registerContactTools = (server: McpServer, cfg: Config): void => {
             .max(20)
             .optional()
             .describe('Significant dates to set or remove, each type named once.'),
+          replace_all: z
+            .boolean()
+            .optional()
+            .describe(
+              'Replace or remove every existing date of a named type when the contact holds more than one (default false, which refuses).'
+            ),
           dry_run: z.boolean().optional().describe('Preview the change without writing (default false).')
         })
         .strict(),
@@ -139,7 +148,7 @@ export const registerContactTools = (server: McpServer, cfg: Config): void => {
     'gsuite_contact_get',
     {
       description:
-        'Get one contact: `resourceName`, `etag`, names, emails, phones, `birthday` and significant `dates`. Pass its `etag` to `gsuite_contact_dates_update`.',
+        'Get one contact: `resourceName`, `etag`, names, emails, phones, `birthday` and significant `dates`. Dates are `YYYY-MM-DD` or `--MM-DD`, but Google can also hold a partial date (`YYYY-MM` or `YYYY`), a significant date with no date (`null`), and a free-text birthday such as `early spring`, which are returned as they are. Pass its `etag` to `gsuite_contact_dates_update`.',
       inputSchema: z.object({ resourceName: resourceNameSchema }).strict(),
       outputSchema: contactOutput,
       annotations: READ_ONLY_REMOTE
@@ -151,7 +160,7 @@ export const registerContactTools = (server: McpServer, cfg: Config): void => {
     'gsuite_contacts_list',
     {
       description:
-        'List Google Contacts, sorted by first name by default. Each contact carries its `resourceName`, `etag`, names, emails, phones, `birthday` and significant `dates` (`[{type, date}]`), with dates as `YYYY-MM-DD`, or `--MM-DD` when the year is unknown. Returns `{contacts, totalItems, nextPageToken?}`; pass `nextPageToken` back as `pageToken` for the next page.',
+        'List Google Contacts, sorted by first name by default. Each contact carries its `resourceName`, `etag`, names, emails, phones, `birthday` and significant `dates` (`[{type, date}]`), with dates as `YYYY-MM-DD`, or `--MM-DD` when the year is unknown; a date can also be partial (`YYYY-MM` or `YYYY`) or `null`, and a birthday free text, as Google holds it. Returns `{contacts, totalItems, nextPageToken?}`; pass `nextPageToken` back as `pageToken` for the next page, repeating the same `pageSize` and `sortOrder`, which Google requires to match the first call.',
       inputSchema: z
         .object({
           pageSize: z
@@ -161,7 +170,9 @@ export const registerContactTools = (server: McpServer, cfg: Config): void => {
             .max(1000)
             .optional()
             .describe('Contacts per page (default 100, max 1000).'),
-          pageToken: pageTokenSchema.optional().describe('`nextPageToken` from the previous page.'),
+          pageToken: pageTokenSchema
+            .optional()
+            .describe('`nextPageToken` from the previous page; repeat the same `pageSize` and `sortOrder` with it.'),
           sortOrder: z
             .enum([
               'FIRST_NAME_ASCENDING',
@@ -183,7 +194,7 @@ export const registerContactTools = (server: McpServer, cfg: Config): void => {
     'gsuite_contacts_search',
     {
       description:
-        'Search Google Contacts by a prefix of a name, email, phone or other field (`Ada` matches "Ada Lovelace"). Returns `{contacts}` in the same shape as `gsuite_contacts_list`.',
+        'Search Google Contacts by a prefix of a name, email, phone or other field (`Ada` matches "Ada Lovelace"). Returns `{contacts}` in the same shape as `gsuite_contacts_list`, whose dates and birthdays can be partial or free text.',
       inputSchema: z
         .object({
           query: shortTextSchema.min(1).max(256).describe('Prefix to match, such as a first name.'),
