@@ -15,7 +15,7 @@ ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: 0610f4409b49622ed2fe3ff6a8815552b3ae6dd2
 ki-created-at: 2026-12-04T17:58:20Z
-ki-updated-at: 2026-12-04T18:24:00Z
+ki-updated-at: 2026-12-04T18:30:00Z
 ---
 
 # KI-MCP-GSUITE-TOOL-014: Google Contacts dates
@@ -41,7 +41,10 @@ Add `peopleService()` to the Google client seam. In `src/main/contacts/`, list c
 
 ### Acceptance
 
-The full gate passes at 100% coverage, with tests written first for each handler, the stale-etag refusal, untouched fields and dates, and the registration; the smoke test lists the new tools on both protocol eras. No live Google calls.
+- The full gate passes at 100% coverage, with tests written first for each handler, the stale-etag refusal, untouched fields and dates, and the registration; the smoke test lists the new tools on both protocol eras.
+- Delivery itself makes no Google call: the gate runs offline against stubs, and Google is reached only after Kris re-consents, through the two checks below.
+- After Kris re-consents, the read-only contacts probe, `bun run self:test:integration:readonly`, passes against Google with `contactEtagChecked` true.
+- After Kris re-consents, one `gsuite_contact_dates_update` write to a test contact is made and checked by hand against a read before and after it, confirming that only the named dates changed and that every other field and date on the contact is intact.
 
 ### Dependencies
 
@@ -95,6 +98,12 @@ An independent review on 4 December 2026 came back accept with fixes. Each findi
 - Left, as directed: the missing duplicate check and `dry_run` on create (finding 5), which stays an outstanding concern, and the date update's write classification (finding 9).
 - Also: DEPS-1 is closed by moving knip to 6.47.0 in its own commit.
 - Gate after the fixes, under `mise exec --` in the worktree: `vitest run --coverage`, 31 files and 877 tests, 100% statements, branches, functions and lines; `biome check .` clean apart from the existing schema-version notice; `tsc --noEmit` clean; knip passes with configuration hints only; `syncpack lint` and `syncpack format --check` clean; `rumdl check .` clean; `bun run ki:test:smoke` passed on both protocol eras with 57 tools and no sending tool; `ki repo audit --repo .` FAIL=0, its warnings the existing DOC-2, HOOK-4, HOOK-7 and ROAD-1, and CLEAN-4 for the worktree branch before it landed. No live Google calls.
+
+#### Blind review
+
+A blind review on 4 December 2026 found that a birthday update replaced every birthday entry on the contact with no `replace_all` check, and that its `before` showed only the first entry, so a second birthday would be lost without a record. Fixed test-first on `main` after the 0.12.0 release preparation and recorded under the dated 0.12.0 CHANGELOG entry: when `birthday` is given and the contact holds more than one birthday, the update, its dry run included, refuses with an error naming the count unless the caller passes `replace_all: true`, exactly as a date type does; `replaced` counts the birthday entries replaced or removed; and `before` and `after` carry every birthday entry in `birthdays` beside the first in `birthday`. The tool description, README, everyday-use guide, AGENTS.md invariant 11 and the CHANGELOG say so. The acceptance criteria were also restated: the offline gate is a property of delivery rather than a goal, and the read-only contacts probe and one hand-checked write to a test contact after re-consent are criteria.
+
+Gate after the fix: `vitest run --coverage`, 31 files and 881 tests, 100% statements, branches, functions and lines; `biome check .` clean apart from the existing schema-version notice; `bun run ki:test:smoke` passed on both protocol eras with 57 tools and no sending tool; `ki repo audit --repo .` FAIL=0, its warnings the existing DOC-2, HOOK-4, HOOK-7 and ROAD-1. No live Google calls.
 
 ### Mini recap
 
