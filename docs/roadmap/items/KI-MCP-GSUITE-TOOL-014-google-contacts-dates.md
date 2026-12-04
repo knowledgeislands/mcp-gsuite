@@ -15,7 +15,7 @@ ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: 0610f4409b49622ed2fe3ff6a8815552b3ae6dd2
 ki-created-at: 2026-12-04T17:58:20Z
-ki-updated-at: 2026-12-04T18:07:24Z
+ki-updated-at: 2026-12-04T18:24:00Z
 ---
 
 # KI-MCP-GSUITE-TOOL-014: Google Contacts dates
@@ -75,11 +75,26 @@ Tests were written first and seen failing. In the worktree under `mise exec --` 
 
 ### Outstanding concerns
 
-The People API behaviour is proven only against stubs: that the contact-source read and the update's source etag behave as Google documents is unverified until the first real call. The running server and the auth server still serve 0.11.0 and were not restarted; the tools need a release or rebuild, the People API enabled in the OAuth client's Cloud project, the `contacts` scope declared on its Data Access tab, and a fresh `gsuite_auth_start`, until which the contacts tools return 403. chezmoi needs no change: the `kb-mcp-gsuite` entry sets no `MCP_GSUITE_SCOPES` and already runs at `write`. The generated client in `src/generated/` is emitted from the running server and lacks the new tools until regenerated after deployment. `gsuite_contact_create` does not check for duplicates. The DEPS-1 knip bump is open on `main`.
+The People API behaviour is proven only against stubs: that the contact-source read and the update's source etag behave as Google documents is unverified until the first real call. The gated read-only probe now checks the list-then-get etag, but it has not been run against Google: that needs a designated account and run authority. The running server and the auth server still serve 0.11.0 and were not restarted; the tools need a release or rebuild, the People API enabled in the OAuth client's Cloud project, the `contacts` scope declared on its Data Access tab, and a fresh `gsuite_auth_start`, until which the contacts tools return 403. chezmoi needs no change: the `kb-mcp-gsuite` entry sets no `MCP_GSUITE_SCOPES` and already runs at `write`. The generated client in `src/generated/` is emitted from the running server and lacks the new tools until regenerated after deployment. `gsuite_contact_create` does not check for duplicates and has no `dry_run`, which the independent review raised and this record leaves open. The older draft tools still log recipients (`to`, `cc`, `bcc`) in the audit log as given, a separate gap from the contact redaction below. The date update stays at the idempotent write tier, as the review's write-classification finding was left as it is.
 
 ### Post-change review
 
 The goal is met at the tool boundary: a bot can find a person, read their dates with the etag, and set a birthday and an anniversary on the contact without touching any other field or date, and a contact changed elsewhere is refused rather than overwritten. Regression risk is low: existing tools are unchanged apart from the wider 403 hint, and the only behaviour change for current users is the scope set, which leaves existing tools working on an old token.
+
+#### Independent review
+
+An independent review on 4 December 2026 came back accept with fixes. Each finding taken was fixed test-first on `main`; the record stays awaiting review.
+
+- Predefined types, fixed: `anniversary` and `other` are written in Google's lower case whatever the caller's casing, so neither becomes a custom label; a custom label keeps its casing.
+- Several dates of one type, fixed: when a named type matches more than one existing date, the update, its dry run included, refuses with an error naming the count unless the caller passes `replace_all: true`, and every result carries `replaced`, the number of existing significant dates replaced or removed. The tool description, README, guide and AGENTS.md invariant 11 say so.
+- A kept date with no date value, fixed by keeping it: every date of a type not named is sent back exactly as Google returned it, with its `formattedType` and metadata and without an added `date` key. Leaving such entries out was not safe, because `updateContact` replaces the whole `events` field and would delete them; sending back what was read is the People API's own read-modify-write pattern.
+- Personal data in the audit log, fixed: `givenName`, `familyName`, `emails`, `phones`, `birthday` and `dates` have every string redacted to `[redacted NB]`, keeping the arguments' shape, ids such as `resourceName` and `etag`, flags, and the `null` that clears a date, as the MCP standard's §4.5 asks. The older draft tools also log recipients, a separate gap left unchanged here.
+- Tests prove the mocks, fixed as far as offline allows: the gated read-only probe lists one contact, reads it alone with the same fields and contact source, and fails with a new `etag` category when the etags differ, reporting `contacts` and `contactEtagChecked`. It was not run against Google.
+- The 403 hint, fixed: Gmail's older "Insufficient Permission" now counts as a missing scope; when the configured scopes leave out the scope the tool needs, which only `MCP_GSUITE_SCOPES` can cause, the access gate replaces the sign-in hint with one naming the scope to add. `scopeForTool()` maps each tool to its scope by prefix, and a test fails if a tool has none.
+- Descriptions, fixed: the read tools say dates and birthdays can be partial or free text, and `gsuite_contacts_list` says `pageSize` and `sortOrder` must be repeated with `pageToken`.
+- Left, as directed: the missing duplicate check and `dry_run` on create (finding 5), which stays an outstanding concern, and the date update's write classification (finding 9).
+- Also: DEPS-1 is closed by moving knip to 6.47.0 in its own commit.
+- Gate after the fixes, under `mise exec --` in the worktree: `vitest run --coverage`, 31 files and 877 tests, 100% statements, branches, functions and lines; `biome check .` clean apart from the existing schema-version notice; `tsc --noEmit` clean; knip passes with configuration hints only; `syncpack lint` and `syncpack format --check` clean; `rumdl check .` clean; `bun run ki:test:smoke` passed on both protocol eras with 57 tools and no sending tool; `ki repo audit --repo .` FAIL=0, its warnings the existing DOC-2, HOOK-4, HOOK-7 and ROAD-1, and CLEAN-4 for the worktree branch before it landed. No live Google calls.
 
 ### Mini recap
 
