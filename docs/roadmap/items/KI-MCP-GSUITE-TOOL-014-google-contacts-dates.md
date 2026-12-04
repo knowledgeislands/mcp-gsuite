@@ -10,12 +10,12 @@ ki-priority: high
 ki-size: m
 ki-assignee: run/ferris-gsuite-contacts
 ki-horizon: now
-ki-status: in-progress
+ki-status: awaiting-review
 ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: 0610f4409b49622ed2fe3ff6a8815552b3ae6dd2
 ki-created-at: 2026-12-04T17:58:20Z
-ki-updated-at: 2026-12-04T17:58:20Z
+ki-updated-at: 2026-12-04T18:07:24Z
 ---
 
 # KI-MCP-GSUITE-TOOL-014: Google Contacts dates
@@ -58,6 +58,32 @@ mcp-gsuite.
 ### Package
 
 None: delivered by the Ferris background run `run/ferris-gsuite-contacts`, outside a work package, as KI-MCP-GSUITE-TOOL-011 was. The ledger's `ki-work` is `ki.sop.tools`.
+
+## Review
+
+### Delivered
+
+Within the boundary above, from baseline `0610f4409b49622ed2fe3ff6a8815552b3ae6dd2`, delivered on `main` in `ae4f7b2`: `gsuite_contacts_list`, `gsuite_contacts_search` and `gsuite_contact_get` at `read`; `gsuite_contact_dates_update` and `gsuite_contact_create` at `write`; `peopleService()`; `https://www.googleapis.com/auth/contacts` in `GSUITE_DEFAULT_SCOPES`; and the `gsuite_auth_start` hint on a missing-scope 403. `EXPECTED_TOOLS` grows from 52 to 57. Not included, as bounded: deleting or merging contacts, other contact fields on update, contact groups, the generated mcporter client, the move of Lupin's dates, and a release.
+
+### Change Summary
+
+`src/main/contacts/` reads the contact source alone, so the etag a caller sees is the one the update checks, and trims each contact to its resource name, etag, names, emails, phones, birthday and significant dates, written `YYYY-MM-DD` or `--MM-DD`. Search sends Google's empty-query warm-up first. The date update validates every date and type before any call, reads the contact, refuses a differing etag with a message naming `gsuite_contact_get`, refuses a person with no contact source, and sends `updateContact` only `birthdays` and `events` in `updatePersonFields`, with the read's contact source and its etag so Google refuses a write that races the read. It keeps every significant date of a type not named, matching types case-insensitively, and `dry_run: true` returns `before` and `after` without writing. `src/tools/contacts/` registers the five tools alphabetically with strict schemas: contact resource names, etags, and the two date forms. `src/utils/errors.ts` appends `AUTH_HINT` to Google's "insufficient authentication scopes" 403. README, AGENTS.md (a new invariant 11 for contact writes), `.env.example`, the CHANGELOG under Unreleased and the configuration, Google Cloud setup, everyday-use, troubleshooting and local-development guides describe the change. No Decision Record: the scope addition is the owner's request, and the write follows the existing write tier.
+
+### Verification
+
+Tests were written first and seen failing. In the worktree under `mise exec --` on 4 December 2026: `bunx biome check .` clean apart from the existing schema-version notice; `bunx tsc -p tsconfig.json --noEmit` clean; knip passes with configuration hints only; `syncpack lint` and `rumdl check .` clean; `bun run test:coverage` 30 files and 844 tests passed at 100% statements, branches, functions and lines, including the dependency rules; `bun run ki:test:smoke` built and passed on both protocol eras with 57 tools and no sending tool. `ki repo audit --repo .` fails only DEPS-1, knip 6.46.1 to 6.47.0 beyond the 14-day window, which this change did not touch and `main` carries equally; its warnings are the existing DOC-2, HOOK-4, HOOK-7 and ROAD-1, and ITEM-8 for a record held by a run rather than a package, as KI-MCP-GSUITE-TOOL-011 was. No live Google calls.
+
+### Outstanding concerns
+
+The People API behaviour is proven only against stubs: that the contact-source read and the update's source etag behave as Google documents is unverified until the first real call. The running server and the auth server still serve 0.11.0 and were not restarted; the tools need a release or rebuild, the People API enabled in the OAuth client's Cloud project, the `contacts` scope declared on its Data Access tab, and a fresh `gsuite_auth_start`, until which the contacts tools return 403. chezmoi needs no change: the `kb-mcp-gsuite` entry sets no `MCP_GSUITE_SCOPES` and already runs at `write`. The generated client in `src/generated/` is emitted from the running server and lacks the new tools until regenerated after deployment. `gsuite_contact_create` does not check for duplicates. The DEPS-1 knip bump is open on `main`.
+
+### Post-change review
+
+The goal is met at the tool boundary: a bot can find a person, read their dates with the etag, and set a birthday and an anniversary on the contact without touching any other field or date, and a contact changed elsewhere is refused rather than overwritten. Regression risk is low: existing tools are unchanged apart from the wider 403 hint, and the only behaviour change for current users is the scope set, which leaves existing tools working on an old token.
+
+### Mini recap
+
+Google Contacts reads and etag-guarded date writes are in place, awaiting release and re-consent. No learning route is proposed.
 
 ## Discussion
 
