@@ -38,7 +38,11 @@ const listContactsOutput = z.object({
 
 const searchContactsOutput = z.object({ contacts: z.array(contactOutput) })
 
-const datesState = z.object({ birthday: z.string().nullable(), dates: z.array(dateEntry) })
+const datesState = z.object({
+  birthday: z.string().nullable(),
+  birthdays: z.array(z.string().nullable()),
+  dates: z.array(dateEntry)
+})
 
 const updateDatesOutput = z.object({
   resourceName: z.string(),
@@ -111,7 +115,7 @@ export const registerContactTools = (server: McpServer, cfg: Config): void => {
     'gsuite_contact_dates_update',
     {
       description:
-        'Set or clear a contact’s birthday and significant dates, such as an anniversary, changing nothing else on the contact. Requires the `etag` from a read; if the contact has changed since, the write is refused. `birthday` sets the birthday, or clears it with `null`. Each `dates` entry sets the date of its type, replacing the date of that type, or removes it with `date: null`; types match without regard to case, and dates of other types are kept exactly as they are. When the contact holds more than one date of a named type, the call is refused unless `replace_all: true`, which replaces or removes all of them. Dates are `YYYY-MM-DD`, or `--MM-DD` when the year is unknown. `dry_run: true` returns the change without writing. Returns `{resourceName, etag, dry_run, updated, replaced, before, after}`: `replaced` counts the existing significant dates replaced or removed, and `etag` is the new one after a write.',
+        'Set or clear a contact’s birthday and significant dates, such as an anniversary, changing nothing else on the contact. Requires the `etag` from a read; if the contact has changed since, the write is refused. `birthday` sets the birthday, or clears it with `null`. Each `dates` entry sets the date of its type, replacing the date of that type, or removes it with `date: null`; types match without regard to case, and dates of other types are kept exactly as they are. When the contact holds more than one birthday and `birthday` is given, or more than one date of a named type, the call is refused unless `replace_all: true`, which replaces or removes all of them. Dates are `YYYY-MM-DD`, or `--MM-DD` when the year is unknown. `dry_run: true` returns the change without writing. Returns `{resourceName, etag, dry_run, updated, replaced, before, after}`: `before` and `after` each carry `birthday`, every birthday entry in `birthdays`, and `dates`; `replaced` counts the existing birthday entries and significant dates replaced or removed, and `etag` is the new one after a write.',
       inputSchema: z
         .object({
           resourceName: resourceNameSchema,
@@ -133,7 +137,7 @@ export const registerContactTools = (server: McpServer, cfg: Config): void => {
             .boolean()
             .optional()
             .describe(
-              'Replace or remove every existing date of a named type when the contact holds more than one (default false, which refuses).'
+              'Replace or remove every existing birthday, or every existing date of a named type, when the contact holds more than one (default false, which refuses).'
             ),
           dry_run: z.boolean().optional().describe('Preview the change without writing (default false).')
         })

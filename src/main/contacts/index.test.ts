@@ -262,6 +262,7 @@ describe('updateContactDates', () => {
       replaced: 1,
       before: {
         birthday: '1815-12-10',
+        birthdays: ['1815-12-10'],
         dates: [
           { type: 'anniversary', date: '1835-07-08' },
           { type: 'Name day', date: '--03-01' }
@@ -269,6 +270,7 @@ describe('updateContactDates', () => {
       },
       after: {
         birthday: '1815-12-10',
+        birthdays: ['1815-12-10'],
         dates: [
           { type: 'Name day', date: '--03-01' },
           { type: 'anniversary', date: '1835-07-09' }
@@ -288,7 +290,13 @@ describe('updateContactDates', () => {
     expect(call.requestBody.birthdays).toEqual([{ date: { month: 12, day: 10 } }])
     expect(call.requestBody).not.toHaveProperty('events')
     expect(r.before.birthday).toBeNull()
-    expect(r).toMatchObject({ etag: '', updated: true, replaced: 0, after: { birthday: null, dates: [] } })
+    expect(r.before.birthdays).toEqual([])
+    expect(r).toMatchObject({
+      etag: '',
+      updated: true,
+      replaced: 0,
+      after: { birthday: null, birthdays: [], dates: [] }
+    })
   })
 
   it('clears the birthday and removes a significant date when given null', async () => {
@@ -417,6 +425,79 @@ describe('updateContactDates', () => {
     })
   })
 
+  describe('when the contact holds more than one birthday', () => {
+    const severalBirthdays = () =>
+      ada({ birthdays: [{ date: { year: 1815, month: 12, day: 10 } }, { text: 'early December' }, {}] })
+
+    it.each([
+      ['setting', '1815-12-10'],
+      ['clearing', null]
+    ])('refuses %s the birthday without `replace_all`, writing nothing', async (_what, birthday) => {
+      people.people.get.mockResolvedValue({ data: severalBirthdays() })
+
+      for (const flags of [{}, { replace_all: false }, { dry_run: true }]) {
+        const r = await updateContactDates(cfg, { resourceName: 'people/c111', etag: ETAG, birthday, ...flags })
+        expect(r).toMatchObject({ isError: true })
+        expect(textOf(r)).toMatch(/3 birthdays/)
+        expect(textOf(r)).toMatch(/nothing was written/)
+        expect(textOf(r)).toMatch(/`replace_all: true`/)
+      }
+      expect(people.people.updateContact).not.toHaveBeenCalled()
+    })
+
+    it('replaces every birthday with `replace_all: true`, counting them and returning each one before', async () => {
+      people.people.get.mockResolvedValue({ data: severalBirthdays() })
+      people.people.updateContact.mockResolvedValue({ data: ada({ birthdays: [{ date: { month: 12, day: 10 } }] }) })
+
+      const r = json(
+        await updateContactDates(cfg, {
+          resourceName: 'people/c111',
+          etag: ETAG,
+          birthday: '--12-10',
+          replace_all: true
+        })
+      )
+
+      const call = people.people.updateContact.mock.calls[0][0]
+      expect(call.updatePersonFields).toBe('birthdays')
+      expect(call.requestBody.birthdays).toEqual([{ date: { month: 12, day: 10 } }])
+      expect(r).toMatchObject({
+        updated: true,
+        replaced: 3,
+        before: { birthday: '1815-12-10', birthdays: ['1815-12-10', 'early December', null] },
+        after: { birthday: '--12-10', birthdays: ['--12-10'] }
+      })
+
+      const preview = json(
+        await updateContactDates(cfg, {
+          resourceName: 'people/c111',
+          etag: ETAG,
+          birthday: null,
+          replace_all: true,
+          dry_run: true
+        })
+      )
+      expect(preview).toMatchObject({ dry_run: true, replaced: 3, after: { birthday: null, birthdays: [] } })
+      expect(preview.before.birthdays).toHaveLength(3)
+    })
+
+    it('leaves several birthdays alone when only significant dates are named', async () => {
+      people.people.get.mockResolvedValue({ data: severalBirthdays() })
+      people.people.updateContact.mockResolvedValue({ data: {} })
+
+      const r = json(
+        await updateContactDates(cfg, {
+          resourceName: 'people/c111',
+          etag: ETAG,
+          dates: [{ type: 'other', date: '--01-01' }]
+        })
+      )
+
+      expect(people.people.updateContact.mock.calls[0][0].requestBody).not.toHaveProperty('birthdays')
+      expect(r.replaced).toBe(0)
+    })
+  })
+
   it('keeps a date with no date value exactly as Google returned it', async () => {
     const dateless = { type: 'other', formattedType: 'Other', metadata: { source: { type: 'CONTACT', id: '111' } } }
     const custom = { type: 'Name day', formattedType: 'Name day', date: { month: 3, day: 1 } }
@@ -483,15 +564,17 @@ describe('updateContactDates', () => {
       etag: ETAG,
       dry_run: true,
       updated: false,
-      replaced: 1,
+      // The one birthday replaced and the one Name day removed.
+      replaced: 2,
       before: {
         birthday: '1815-12-10',
+        birthdays: ['1815-12-10'],
         dates: [
           { type: 'anniversary', date: '1835-07-08' },
           { type: 'Name day', date: '--03-01' }
         ]
       },
-      after: { birthday: '1815-12-11', dates: [{ type: 'anniversary', date: '1835-07-08' }] }
+      after: { birthday: '1815-12-11', birthdays: ['1815-12-11'], dates: [{ type: 'anniversary', date: '1835-07-08' }] }
     })
   })
 
@@ -501,7 +584,7 @@ describe('updateContactDates', () => {
     const birthdayOnly = json(
       await updateContactDates(cfg, { resourceName: 'people/c111', etag: ETAG, birthday: null, dry_run: true })
     )
-    expect(birthdayOnly.after).toEqual({ birthday: null, dates: birthdayOnly.before.dates })
+    expect(birthdayOnly.after).toEqual({ birthday: null, birthdays: [], dates: birthdayOnly.before.dates })
 
     const datesOnly = json(
       await updateContactDates(cfg, {
@@ -512,6 +595,7 @@ describe('updateContactDates', () => {
       })
     )
     expect(datesOnly.after.birthday).toBe('1815-12-10')
+    expect(datesOnly.after.birthdays).toEqual(['1815-12-10'])
     expect(datesOnly.after.dates).toEqual([...datesOnly.before.dates, { type: 'other', date: '--01-01' }])
     expect(people.people.updateContact).not.toHaveBeenCalled()
   })

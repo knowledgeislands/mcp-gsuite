@@ -70,11 +70,18 @@ const formatContactDate = (d: ContactDate | undefined): string | null => {
   return null
 }
 
+const birthdayText = (b: people_v1.Schema$Birthday): string | null => formatContactDate(b.date) ?? b.text ?? null
+
 const birthdayOf = (p: Person): string | null => {
   const b = p.birthdays?.[0]
-  if (!b) return null
-  return formatContactDate(b.date) ?? b.text ?? null
+  return b ? birthdayText(b) : null
 }
+
+/** Every birthday entry, where a read shows only the first. */
+const birthdaysOf = (p: Person) => (p.birthdays ?? []).map(birthdayText)
+
+/** What a date update shows of a contact, before and after. */
+const datesStateOf = (p: Person) => ({ birthday: birthdayOf(p), birthdays: birthdaysOf(p), dates: datesOf(p) })
 
 const datesOf = (p: Person) => (p.events ?? []).map((e) => ({ type: e.type ?? '', date: formatContactDate(e.date) }))
 
@@ -221,11 +228,21 @@ export const updateContactDates = async (
     // fields named are sent, and the events list keeps every other date.
     const fields: string[] = []
     const requestBody: Person = { etag, metadata: { sources } }
+    let replaced = 0
     if (birthdayDate !== undefined) {
+      // A contact can hold several birthdays, and the one given replaces them
+      // all, so collapsing them needs the caller's say-so as a date type does.
+      const count = current.birthdays?.length ?? 0
+      if (count > 1 && !replace_all) {
+        throw new Error(
+          `The contact has ${count} birthdays, so nothing was written. ` +
+            'Pass `replace_all: true` to replace or remove all of them, or change them one by one in Google Contacts.'
+        )
+      }
+      replaced += count
       fields.push('birthdays')
       requestBody.birthdays = birthdayDate === null ? [] : [{ date: birthdayDate }]
     }
-    let replaced = 0
     if (changes.length > 0) {
       fields.push('events')
       const events = current.events ?? []
@@ -248,10 +265,12 @@ export const updateContactDates = async (
       requestBody.events = [...kept, ...eventsFor(changes)]
     }
 
-    const before = { birthday: birthdayOf(current), dates: datesOf(current) }
+    const before = datesStateOf(current)
     if (dry_run) {
       const after = {
-        birthday: requestBody.birthdays ? birthdayOf(requestBody) : before.birthday,
+        ...(requestBody.birthdays
+          ? { birthday: birthdayOf(requestBody), birthdays: birthdaysOf(requestBody) }
+          : { birthday: before.birthday, birthdays: before.birthdays }),
         dates: requestBody.events ? datesOf(requestBody) : before.dates
       }
       return jsonResult({ resourceName, etag, dry_run: true, updated: false, replaced, before, after })
@@ -270,7 +289,7 @@ export const updateContactDates = async (
       updated: true,
       replaced,
       before,
-      after: { birthday: birthdayOf(res.data), dates: datesOf(res.data) }
+      after: datesStateOf(res.data)
     })
   } catch (err) {
     return errorResult('updating contact dates', err)
