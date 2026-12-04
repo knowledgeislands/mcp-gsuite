@@ -1,6 +1,7 @@
 import type { McpServer, ToolAnnotations } from '@modelcontextprotocol/server'
 import { ACCESS_LEVEL_RANK, type AccessLevel } from '../config/index.js'
 import { type AuditConfig, withAuditLog } from './audit-log.js'
+import { withScopeAdvice } from './errors.js'
 
 /**
  * Derive a tool's access level from its MCP annotations.
@@ -39,19 +40,23 @@ type RegisterToolArgs = [name: string, config: RegisterToolConfig, callback: Too
  * Wraps `server.registerTool` so only tools whose derived access level is at or
  * below `accessLevel` are actually registered. Disabled tools are silently
  * skipped. Each registered tool's callback is wrapped with the audit logger
- * (configured by `audit`). Both come from the caller's loaded Config.
+ * (configured by `audit`), and, given the configured OAuth `scopes`, with the
+ * advice a missing-scope 403 needs when those scopes leave out the tool's.
+ * All come from the caller's loaded Config.
  */
 export const makeAccessGatedRegister = (
   server: McpServer,
   accessLevel: AccessLevel,
-  audit: AuditConfig
+  audit: AuditConfig,
+  scopes?: readonly string[]
 ): RegisterTool => {
   const proxied = new Proxy(server.registerTool.bind(server) as RegisterTool, {
     apply(target, thisArg, args: RegisterToolArgs) {
       const [name, config, callback] = args
       const level = levelFromAnnotations(config.annotations)
       if (ACCESS_LEVEL_RANK[level] > ACCESS_LEVEL_RANK[accessLevel]) return undefined as never
-      const wrappedArgs: RegisterToolArgs = [name, config, withAuditLog(audit, name, level, callback)]
+      const advised = scopes ? withScopeAdvice(name, scopes, callback) : callback
+      const wrappedArgs: RegisterToolArgs = [name, config, withAuditLog(audit, name, level, advised)]
       return Reflect.apply(target, thisArg, wrappedArgs)
     }
   })

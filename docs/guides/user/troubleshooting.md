@@ -55,6 +55,8 @@ rm ~/.local/state/ki/mcp-gsuite/oauth-tokens.json
 
 This is the single most common failure with this server. Granting consent does not grant a scope that was never declared.
 
+If you set `MCP_GSUITE_SCOPES`, the 403 says so when the setting leaves out the scope the tool needs, and names that scope: signing in again would ask for the same narrowed set, so add the scope to `MCP_GSUITE_SCOPES` first, restart the client, then authenticate again.
+
 ## A call fails naming a disabled API
 
 Calendar, Drive, Sheets and Contacts tools register regardless of which Google APIs the project has enabled, so a disabled API surfaces at call time rather than at startup. Enable it under **APIs & Services → Library**, as described in [Set up Google Cloud credentials](google-cloud-setup.md), and retry. No re-authentication is needed.

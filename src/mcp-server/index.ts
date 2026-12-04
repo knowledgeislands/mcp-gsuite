@@ -41,12 +41,17 @@ if (!config.auth.clientId || !config.auth.clientSecret) {
 // before the instance is returned and must not depend on connection state.
 const createServer = (): McpServer => {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION })
-  server.registerTool = makeAccessGatedRegister(server, config.accessLevel, {
-    mode: config.auditLogMode,
-    path: config.auditLogPath,
-    maxBytes: config.auditLogMaxBytes,
-    keep: config.auditLogKeep
-  })
+  server.registerTool = makeAccessGatedRegister(
+    server,
+    config.accessLevel,
+    {
+      mode: config.auditLogMode,
+      path: config.auditLogPath,
+      maxBytes: config.auditLogMaxBytes,
+      keep: config.auditLogKeep
+    },
+    config.auth.scopes
+  )
 
   registerAuthTools(server, config)
   registerLabelTools(server, config)
