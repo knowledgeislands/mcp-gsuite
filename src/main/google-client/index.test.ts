@@ -4,7 +4,14 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AuthConfig } from '../../config/index.js'
 import { resetAuthClient } from '../auth/index.js'
-import { calendarService, driveService, getAuthorizedClient, gmailService, sheetsService } from './index.js'
+import {
+  calendarService,
+  driveService,
+  getAuthorizedClient,
+  gmailService,
+  peopleService,
+  sheetsService
+} from './index.js'
 
 // Real token file on disk (no mocks) — the factories must all bind to the one
 // authorized OAuth2 client that ../auth/ builds from it.
@@ -56,5 +63,12 @@ describe('service factories', () => {
 
   it('sheetsService returns a Sheets v4 client (seam only — no tools yet)', () => {
     expect(typeof sheetsService(auth).spreadsheets.values.get).toBe('function')
+  })
+
+  it('peopleService returns a People v1 client for the contacts tools', () => {
+    const people = peopleService(auth)
+    expect(typeof people.people.get).toBe('function')
+    expect(typeof people.people.updateContact).toBe('function')
+    expect(typeof people.people.connections.list).toBe('function')
   })
 })

@@ -4,6 +4,19 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+Google Contacts joins the server, so a person's birthday and significant dates, such as an anniversary, can live on their contact. **Re-consent needed:** the default scopes now include `contacts`, so enable the People API, declare the scope on the consent screen and sign in again with `gsuite_auth_start`; until then the contacts tools return 403 and every other tool works as before.
+
+### Added
+
+- `gsuite_contacts_list`, `gsuite_contacts_search` and `gsuite_contact_get` read Google Contacts through the People API, each contact with its `etag`, names, emails, phones, `birthday` and significant `dates`, as `YYYY-MM-DD` or `--MM-DD` when the year is unknown.
+- `gsuite_contact_dates_update`, at `write`, sets or clears a contact's birthday and its significant dates by type. It requires the contact's `etag` and refuses the write when the contact has changed since it was read, changes only the dates named, keeping other dates and every other field, and previews with `dry_run: true`.
+- `gsuite_contact_create`, at `write`, creates a contact with a name and, optionally, emails, phones, a birthday and significant dates.
+
+### Changed
+
+- `GSUITE_DEFAULT_SCOPES` adds `https://www.googleapis.com/auth/contacts`.
+- A 403 for a token missing a scope now carries the same `gsuite_auth_start` hint as a 401.
+
 ## [0.11.0] - 2026-12-03
 
 Calendar writes gain all-day entries, free or busy, and reminders, and attachment saves move into configured roots. **Breaking** for any configuration without `MCP_GSUITE_SAVE_ROOTS`: from this release every `gsuite_email_attachment_save` is refused until at least one root is set, and nothing is saved to `~/Downloads`.

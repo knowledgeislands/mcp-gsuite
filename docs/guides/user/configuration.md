@@ -37,7 +37,7 @@ So a save with no `directory` lands in `sources-fam`, and a caller names a folde
 | `MCP_GSUITE_CLIENT_ID` | yes | — | OAuth 2.0 Client ID (`xxxx.apps.googleusercontent.com`). |
 | `MCP_GSUITE_CLIENT_SECRET` | yes | — | OAuth 2.0 Client Secret. |
 | `MCP_GSUITE_REDIRECT_URI` | no | `http://localhost:3334/auth/callback` | Must match the URI registered in Google Cloud. |
-| `MCP_GSUITE_SCOPES` | no | `GSUITE_DEFAULT_SCOPES` (gmail.modify + calendar + drive.readonly + spreadsheets) | Space-separated OAuth scopes. † |
+| `MCP_GSUITE_SCOPES` | no | `GSUITE_DEFAULT_SCOPES` (gmail.modify + gmail.settings.basic + calendar + drive.readonly + spreadsheets + contacts) | Space-separated OAuth scopes. † |
 | `MCP_GSUITE_AUTH_PORT` | no | `3334` | Port the auth server listens on. Must match the redirect URI port. |
 | `MCP_GSUITE_TOKEN_PATH` | no | `~/.local/state/ki/mcp-gsuite/oauth-tokens.json` | Token file location. Override to keep multiple accounts side by side. |
 | `XDG_STATE_HOME` | no | `$HOME/.local/state` | Absolute base directory for the default OAuth and audit state paths. |

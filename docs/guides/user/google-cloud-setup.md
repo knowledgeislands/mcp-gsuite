@@ -18,10 +18,10 @@ Everything here happens in the [Google Cloud Console](https://console.cloud.goog
 
 ## 2. Enable the APIs
 
-The server registers tools for Gmail, Calendar, Drive and Sheets. A tool whose API is not enabled registers normally and then fails at call time with a Google error naming the disabled API, so enable each API you intend to use:
+The server registers tools for Gmail, Calendar, Drive, Sheets and Contacts. A tool whose API is not enabled registers normally and then fails at call time with a Google error naming the disabled API, so enable each API you intend to use:
 
 1. **APIs & Services → Library**.
-2. Search for and **Enable** each of: **Gmail API**, **Google Calendar API**, **Google Drive API**, **Google Sheets API**.
+2. Search for and **Enable** each of: **Gmail API**, **Google Calendar API**, **Google Drive API**, **Google Sheets API**, **People API**.
 
 Enabling an API you never call costs nothing. Skipping one you do call produces a failure that looks like a permissions problem and is not.
 
@@ -55,9 +55,10 @@ Publishing avoids the seven-day refresh-token expiry that "Testing" mode imposes
    - `https://www.googleapis.com/auth/calendar`
    - `https://www.googleapis.com/auth/drive.readonly`
    - `https://www.googleapis.com/auth/spreadsheets`
+   - `https://www.googleapis.com/auth/contacts`
 3. **Update** → **Save**.
 
-These four are the default set defined as `GSUITE_DEFAULT_SCOPES` in [`src/config/index.ts`](../../../src/config/index.ts). If you narrow the set with `MCP_GSUITE_SCOPES` — see [Configure the server](configuration.md) — declare exactly the scopes you will request, and no fewer.
+These six are the default set defined as `GSUITE_DEFAULT_SCOPES` in [`src/config/index.ts`](../../../src/config/index.ts). If you narrow the set with `MCP_GSUITE_SCOPES` — see [Configure the server](configuration.md) — declare exactly the scopes you will request, and no fewer.
 
 Changing scopes here does not change a token you already hold. After any change on this tab, delete the token file (`~/.local/state/ki/mcp-gsuite/oauth-tokens.json` by default) and authenticate again so consent is re-prompted with the new set.
 
@@ -76,7 +77,7 @@ You should now have:
 - A client ID of the form `NNNNNN-xxxxxxxx.apps.googleusercontent.com`.
 - A client secret, which Google shows once — copy it now; you can always issue a new one later.
 - `http://localhost:3334/auth/callback` listed under the client's authorised redirect URIs.
-- The four scopes listed on the **Data Access** tab.
+- The six scopes listed on the **Data Access** tab.
 
 The secret is a credential. Keep it out of version control; the server only ever reads it from the environment. See [Install and connect the server](installation.md) for where to put it.
 

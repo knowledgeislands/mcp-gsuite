@@ -62,7 +62,8 @@ src/
 │   ├── threads/            # thread search, get, label sugar
 │   ├── drafts/             # draft create/update/list/get/delete
 │   ├── calendar/           # calendars list, event list/get/create/update/delete
-│   └── drive/              # Drive file listing and the Sheets tools
+│   ├── drive/              # Drive file listing and the Sheets tools
+│   └── contacts/           # contacts list/search/get, date update, create
 ├── main/                   # the real implementations; config injected as the first argument
 │   ├── auth/               # OAuth2 client, token refresh, atomic token persistence
 │   ├── google-client/      # shared authorised client and service factories

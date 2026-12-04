@@ -57,7 +57,7 @@ This is the single most common failure with this server. Granting consent does n
 
 ## A call fails naming a disabled API
 
-Calendar, Drive and Sheets tools register regardless of which Google APIs the project has enabled, so a disabled API surfaces at call time rather than at startup. Enable it under **APIs & Services → Library**, as described in [Set up Google Cloud credentials](google-cloud-setup.md), and retry. No re-authentication is needed.
+Calendar, Drive, Sheets and Contacts tools register regardless of which Google APIs the project has enabled, so a disabled API surfaces at call time rather than at startup. Enable it under **APIs & Services → Library**, as described in [Set up Google Cloud credentials](google-cloud-setup.md), and retry. No re-authentication is needed.
 
 ## The refresh token expires every seven days
 

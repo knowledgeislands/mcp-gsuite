@@ -6,6 +6,7 @@ import {
   registerAttachmentTools,
   registerAuthTools,
   registerCalendarTools,
+  registerContactTools,
   registerDraftTools,
   registerDriveTools,
   registerFilterTools,
@@ -57,6 +58,7 @@ const createServer = (): McpServer => {
   registerThreadTools(server, config)
   registerDriveTools(server, config)
   registerCalendarTools(server, config)
+  registerContactTools(server, config)
   registerDraftTools(server, config)
   return server
 }

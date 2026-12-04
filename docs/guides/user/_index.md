@@ -6,7 +6,7 @@ Setting up for the first time means four steps in order, because each one needs 
 
 ## Create Google credentials
 
-[Set up Google Cloud credentials](google-cloud-setup.md) covers the console work: creating a project, enabling the four APIs the server calls, taking the OAuth consent screen through its first-time wizard, publishing the app so refresh tokens survive longer than a week, declaring the scopes the server needs, and issuing the OAuth client ID and secret.
+[Set up Google Cloud credentials](google-cloud-setup.md) covers the console work: creating a project, enabling the five APIs the server calls, taking the OAuth consent screen through its first-time wizard, publishing the app so refresh tokens survive longer than a week, declaring the scopes the server needs, and issuing the OAuth client ID and secret.
 
 Do this first and do it completely. The step most people skip is declaring scopes on the Data Access tab, and its failure mode is the worst one here: sign-in appears to succeed and every API call afterwards returns 403.
 

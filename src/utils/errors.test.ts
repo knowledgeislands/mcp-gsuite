@@ -77,6 +77,13 @@ describe('errMessage', () => {
       expect(AUTH_HINT).not.toMatch(/oauth-tokens|token_path|TOKEN_PATH/i)
     })
 
+    it('appends the hint on the HTTP 403 a token missing a scope returns, so a new scope is re-consented', () => {
+      const err = {
+        response: { status: 403, data: { error: { message: 'Request had insufficient authentication scopes.' } } }
+      }
+      expect(errMessage(err)).toBe(`HTTP 403: Request had insufficient authentication scopes. — ${AUTH_HINT}`)
+    })
+
     it('does not append the auth hint on non-401 statuses', () => {
       const err = { response: { status: 403, data: { error: { message: 'Insufficient Permission' } } } }
       expect(errMessage(err)).toBe('HTTP 403: Insufficient Permission')

@@ -1,6 +1,7 @@
 import { registerAttachmentTools } from './attachments/index.js'
 import { registerAuthTools } from './auth/index.js'
 import { registerCalendarTools } from './calendar/index.js'
+import { registerContactTools } from './contacts/index.js'
 import { registerDraftTools } from './drafts/index.js'
 import { registerDriveTools } from './drive/index.js'
 import { registerFilterTools } from './filters/index.js'
@@ -14,6 +15,7 @@ export {
   registerAttachmentTools,
   registerAuthTools,
   registerCalendarTools,
+  registerContactTools,
   registerDraftTools,
   registerDriveTools,
   registerFilterTools,

@@ -93,6 +93,10 @@
       "types": "./dist/main/calendar/index.d.ts",
       "import": "./dist/main/calendar/index.js"
     },
+    "./contacts": {
+      "types": "./dist/main/contacts/index.d.ts",
+      "import": "./dist/main/contacts/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

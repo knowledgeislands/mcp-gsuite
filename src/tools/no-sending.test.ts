@@ -14,7 +14,8 @@ vi.mock('../main/google-client/index.js', () => ({
   gmailService: vi.fn(),
   calendarService: vi.fn(),
   driveService: vi.fn(),
-  sheetsService: vi.fn()
+  sheetsService: vi.fn(),
+  peopleService: vi.fn()
 }))
 vi.mock('../main/auth/index.js', () => ({ redactedTokenSummary: vi.fn(), resetAuthClient: vi.fn() }))
 

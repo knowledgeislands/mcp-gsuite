@@ -71,7 +71,12 @@ const EXPECTED_TOOLS = [
   'gsuite_calendar_event_get',
   'gsuite_calendar_event_create',
   'gsuite_calendar_event_update',
-  'gsuite_calendar_event_delete'
+  'gsuite_calendar_event_delete',
+  'gsuite_contacts_list',
+  'gsuite_contacts_search',
+  'gsuite_contact_get',
+  'gsuite_contact_dates_update',
+  'gsuite_contact_create'
 ] as const
 
 const die = (msg: string, detail?: unknown): never => {

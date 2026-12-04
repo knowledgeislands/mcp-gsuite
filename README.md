@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/knowledgeislands/mcp-gsuite/actions/workflows/ci.yml/badge.svg)](https://github.com/knowledgeislands/mcp-gsuite/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
-An MCP (Model Context Protocol) server that connects Claude with Google Workspace. Gmail is the deepest surface — search, read, label, draft — alongside Calendar events, Drive file listing, and Sheets read and write, all on one shared client, scope set, and access gate.
+An MCP (Model Context Protocol) server that connects Claude with Google Workspace. Gmail is the deepest surface — search, read, label, draft — alongside Calendar events, Drive file listing, Sheets read and write, and Google Contacts birthdays and significant dates, all on one shared client, scope set, and access gate.
 
 ## Features
 
@@ -11,6 +11,7 @@ An MCP (Model Context Protocol) server that connects Claude with Google Workspac
 - **Recoverable trash** — `messages.trash` / `threads.trash` only. Permanent deletion (`messages.delete` / `threads.delete`) is deliberately not exposed.
 - **Drafts-only outbound** — compose plain text + HTML (with `multipart/alternative` fallback), attachments with filename/MIME-type overrides, reply + reply-all (self-dedupe via cached profile). **Never sends mail** — the user reviews drafts in Gmail and clicks Send.
 - **Calendar, Drive and Sheets** — list and edit calendar events, find Drive files, and read or update spreadsheet ranges through the same authenticated client.
+- **Contacts** — list, search and read Google Contacts, and keep each person's birthday and significant dates, such as an anniversary, on their contact; a date update needs the contact's etag and changes nothing else.
 - **Least privilege by default** — the access-level gate registers only read-only tools unless you raise it, so a mutating tool the model cannot see is a mutating tool it cannot call.
 - **Strict input schemas** — every tool registers a Zod schema; `tools/list` reports proper JSON Schema and honest MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`).
 
@@ -35,7 +36,7 @@ Practical instructions live in [`docs/guides/`](./docs/guides/_index.md), groupe
 
 ## Available Tools
 
-Tools across email, calendar, Drive and Sheets, plus the server's own `gsuite_about` and `gsuite_auth_*` meta tools. Each tool's access level (`read`, `write`, or `destructive`) is derived from its MCP annotations (`readOnlyHint` / `destructiveHint`), not its name, so the access-level gate (`MCP_GSUITE_ACCESS_LEVEL`) decides at boot which to register: the default `read` exposes the read-only tools, `write` adds the non-destructive mutations, and `destructive` adds the permanent deletions. Default OAuth scopes: `GSUITE_DEFAULT_SCOPES` in [`src/config/index.ts`](./src/config/index.ts) — the single source of truth for consent and refresh across email, calendar, Drive/Sheets, and Gmail settings.
+Tools across email, calendar, Drive, Sheets and Contacts, plus the server's own `gsuite_about` and `gsuite_auth_*` meta tools. Each tool's access level (`read`, `write`, or `destructive`) is derived from its MCP annotations (`readOnlyHint` / `destructiveHint`), not its name, so the access-level gate (`MCP_GSUITE_ACCESS_LEVEL`) decides at boot which to register: the default `read` exposes the read-only tools, `write` adds the non-destructive mutations, and `destructive` adds the permanent deletions. Default OAuth scopes: `GSUITE_DEFAULT_SCOPES` in [`src/config/index.ts`](./src/config/index.ts) — the single source of truth for consent and refresh across email, calendar, Drive/Sheets, Contacts, and Gmail settings.
 
 The running server's `tools/list` response is the authority on what exists; the tables below are a readable copy of it, and `bun run ki:test:smoke` is what keeps the two honest.
 
@@ -161,6 +162,18 @@ For a table in a draft, put semantic HTML table markup in `bodyHtml` and a reada
 
 Drive access is read-only by scope: the default set requests `drive.readonly`, so no access level permits modifying a Drive file.
 
+### contacts
+
+| Tool | Level | Purpose |
+| --- | --- | --- |
+| `gsuite_contacts_list` | `read` | List contacts, sorted by first name by default, each with its etag, birthday and significant dates.[^paginated] [^contact-shape] |
+| `gsuite_contacts_search` | `read` | Search contacts by a prefix of a name, email, phone or other field.[^contact-shape] |
+| `gsuite_contact_get` | `read` | One contact, with the `etag` a date update needs.[^contact-shape] |
+| `gsuite_contact_dates_update` | `write` | Set or clear a contact's birthday and its significant dates by type, such as `anniversary`, changing nothing else.[^contact-dates] |
+| `gsuite_contact_create` | `write` | Create a contact with a name and, optionally, emails, phones, a birthday and significant dates; it does not check for duplicates. |
+
+The contacts tools use the People API and the `contacts` scope, which joined the default set after 0.11.0. A token granted before then lacks it, and a contacts call returns 403 until you enable the People API, declare the scope on the consent screen, and sign in again with `gsuite_auth_start` through an auth server running the new version.
+
 [^auth-server]: The auth server must be running on `:3334`.
 
 [^no-token]: Never returns access or refresh token values.
@@ -208,6 +221,10 @@ Drive access is read-only by scope: the default set requests `drive.readonly`, s
 [^drive-trash]: Trashed files are excluded. Returns `{files: [{id, name, mimeType, modifiedTime}]}`.
 
 [^sheet-input]: `valueInputOption` defaults to `USER_ENTERED`, which parses values as the Sheets UI would; pass `RAW` to store them verbatim.
+
+[^contact-shape]: Each contact is `{resourceName, etag, displayName, givenName, familyName, emails, phones, birthday, dates: [{type, date}]}`, read from the contact itself rather than the person's Google profile. Dates are `YYYY-MM-DD`, or `--MM-DD` when the year is unknown; a partial date Google holds reads as `YYYY-MM` or `YYYY`.
+
+[^contact-dates]: Pass the `etag` from a read: the server reads the contact again and refuses the write if it has changed since, and Google checks the same etag on the write. `birthday` sets the birthday or clears it with `null`; each `dates` entry sets the date of its type, replacing any date of that type, or removes it with `date: null`, and dates of other types are kept. Types match case-insensitively; `anniversary` and `other` are Google's own, and any other label is a custom type. `dry_run: true` returns `before` and `after` without writing. The result carries the contact's new `etag`.
 
 ## Security Model
 

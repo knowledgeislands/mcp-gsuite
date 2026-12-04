@@ -4,9 +4,9 @@
  * `getAuthorizedClient()` returns the single authorized `google.auth.OAuth2`
  * client (token load, refresh persistence, and caching live in `../auth/`);
  * the per-API factories below are thin wrappers that bind a service to that
- * client. Email uses `gmailService()` today; `calendarService()`,
- * `driveService()`, and `sheetsService()` are ready seams for the calendar and
- * drive/sheets units — no tools use them yet.
+ * client: `gmailService()` for email, `calendarService()` for the calendar,
+ * `driveService()` and `sheetsService()` for drive and sheets, and
+ * `peopleService()` for Google Contacts.
  */
 import { google } from 'googleapis'
 import type { OAuth2Client } from 'googleapis-common'
@@ -23,3 +23,5 @@ export const calendarService = (auth: AuthConfig) => google.calendar({ version: 
 export const driveService = (auth: AuthConfig) => google.drive({ version: 'v3', auth: getAuthorizedClient(auth) })
 
 export const sheetsService = (auth: AuthConfig) => google.sheets({ version: 'v4', auth: getAuthorizedClient(auth) })
+
+export const peopleService = (auth: AuthConfig) => google.people({ version: 'v1', auth: getAuthorizedClient(auth) })

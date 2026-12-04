@@ -127,16 +127,17 @@ const parseAccessLevel = (raw: string | undefined): AccessLevel => {
 /**
  * The combined Google Workspace scope set — the single source of truth for
  * both consent and refresh (mirrors m365's M365_DEFAULT_SCOPES). One grant
- * covers every domain the server will expose: email today, calendar and
- * drive/sheets in later units. Override with MCP_GSUITE_SCOPES
- * (space-separated).
+ * covers every domain the server exposes: email, calendar, drive/sheets and
+ * contacts. Adding a scope means re-consenting through `gsuite_auth_start`.
+ * Override with MCP_GSUITE_SCOPES (space-separated).
  */
 export const GSUITE_DEFAULT_SCOPES = [
   'https://www.googleapis.com/auth/gmail.modify',
   'https://www.googleapis.com/auth/gmail.settings.basic',
   'https://www.googleapis.com/auth/calendar',
   'https://www.googleapis.com/auth/drive.readonly',
-  'https://www.googleapis.com/auth/spreadsheets'
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/contacts'
 ]
 
 const parseScopes = (raw: string | undefined): string[] => {
