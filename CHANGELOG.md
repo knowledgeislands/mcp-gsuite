@@ -16,6 +16,7 @@ Google Contacts joins the server, so a person's birthday and significant dates, 
 
 - `GSUITE_DEFAULT_SCOPES` adds `https://www.googleapis.com/auth/contacts`.
 - A 403 for a token missing a scope now carries the same `gsuite_auth_start` hint as a 401.
+- The audit log redacts a contact's names, emails, phones, birthday and significant dates in every tool's arguments, string by string, keeping ids such as `resourceName` and `etag` and the arguments' shape.
 
 ## [0.11.0] - 2026-12-03
 

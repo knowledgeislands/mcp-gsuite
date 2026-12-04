@@ -119,6 +119,8 @@ Authenticate each one separately. The two entries can share a Google OAuth clien
 
 With the default `writes` setting, every tool call whose derived level is not `read` is appended to `~/.local/state/ki/mcp-gsuite/audit.jsonl` as one JSON object per line, carrying the tool name and its derived level. Set `all` to record reads as well, or `off` to disable logging entirely — with `off` the wrapper short-circuits and never opens the file.
 
+Each entry records the call's arguments with message bodies, attachment data and OAuth codes redacted, and with a contact's names, emails, phones, birthday and significant dates replaced by `[redacted NB]` markers, keeping contact ids, etags and the shape of the arguments. Draft recipients are still recorded as given.
+
 The log rotates at `MCP_GSUITE_AUDIT_LOG_MAX_BYTES` and keeps `MCP_GSUITE_AUDIT_LOG_KEEP` rotated files. It is local evidence of what the server was asked to do; nothing ships it anywhere.
 
 ## Verify

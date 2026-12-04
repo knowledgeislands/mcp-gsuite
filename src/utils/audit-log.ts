@@ -57,6 +57,23 @@ const REDACT_FIELDS = new Set([
   'state'
 ])
 
+// A contact's personal data, as the contacts tools name it in their arguments.
+// Each string inside is redacted wherever it sits, so an array or a date entry
+// keeps its shape, and a `null` that clears a date stays visible; ids such as
+// `resourceName` and `etag`, and flags, are logged as they are.
+const PERSONAL_FIELDS = new Set(['givenName', 'familyName', 'emails', 'phones', 'birthday', 'dates'])
+
+const redactedString = (value: string) => `[redacted ${Buffer.byteLength(value, 'utf-8')}B]`
+
+const redactStrings = (value: unknown): unknown => {
+  if (typeof value === 'string') return redactedString(value)
+  if (Array.isArray(value)) return value.map(redactStrings)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, redactStrings(v)]))
+  }
+  return value
+}
+
 // Result fields that say where a write landed, copied into the event's
 // `target` on success. `gsuite_email_attachment_save` returns the configured
 // root and the directory relative to it, so the log records the target
@@ -97,7 +114,9 @@ const sanitizeArgs = (args: unknown): unknown => {
     const copy: Record<string, unknown> = { ...(args as Record<string, unknown>) }
     for (const key of Object.keys(copy)) {
       if (REDACT_FIELDS.has(key) && typeof copy[key] === 'string') {
-        copy[key] = `[redacted ${Buffer.byteLength(copy[key] as string, 'utf-8')}B]`
+        copy[key] = redactedString(copy[key] as string)
+      } else if (PERSONAL_FIELDS.has(key)) {
+        copy[key] = redactStrings(copy[key])
       }
     }
     safe = copy

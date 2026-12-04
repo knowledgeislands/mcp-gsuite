@@ -80,6 +80,64 @@ describe('appendAuditEvent / withAuditLog (mcp-gsuite)', () => {
     expect(event.args.to).toEqual(['a@x'])
   })
 
+  it("redacts a contact's personal data, keeping ids and the shape of the arguments", async () => {
+    const { withAuditLog } = await import('./audit-log.js')
+    const ok = async () => ({ content: [{ type: 'text', text: 'ok' }] })
+    await withAuditLog(
+      auditCfg(),
+      'gsuite_contact_create',
+      'write',
+      ok
+    )({
+      givenName: 'Ada',
+      familyName: 'Lovelace',
+      emails: ['ada@example.com', 'countess@example.org'],
+      phones: ['+44 20 7946 0000'],
+      birthday: '1815-12-10',
+      dates: [{ type: 'Wedding', date: '1835-07-08' }]
+    })
+    await withAuditLog(
+      auditCfg(),
+      'gsuite_contact_dates_update',
+      'write',
+      ok
+    )({
+      resourceName: 'people/c111',
+      etag: '%EgUBAgMEBy4aBAECBQci',
+      birthday: null,
+      dates: [{ type: 'anniversary', date: null }],
+      replace_all: true,
+      dry_run: false
+    })
+    await flushAsync()
+    const raw = await fs.readFile(logPath, 'utf-8')
+    for (const secret of ['Ada', 'Lovelace', 'ada@example.com', 'countess', '7946', '1815', 'Wedding', '1835']) {
+      expect(raw).not.toContain(secret)
+    }
+    const [created, updated] = raw
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    const redacted = expect.stringMatching(/^\[redacted \d+B\]$/)
+    expect(created.args).toEqual({
+      givenName: redacted,
+      familyName: redacted,
+      emails: [redacted, redacted],
+      phones: [redacted],
+      birthday: redacted,
+      dates: [{ type: redacted, date: redacted }]
+    })
+    // Ids, flags and a null that clears a date stay as they were.
+    expect(updated.args).toEqual({
+      resourceName: 'people/c111',
+      etag: '%EgUBAgMEBy4aBAECBQci',
+      birthday: null,
+      dates: [{ type: redacted, date: null }],
+      replace_all: true,
+      dry_run: false
+    })
+  })
+
   it('redacts user:pass@ credentials from URL strings nested in args (string / array / object / primitive branches)', async () => {
     const { withAuditLog } = await import('./audit-log.js')
     const wrapped = withAuditLog(auditCfg(), 'gsuite_email_draft_create', 'write', async () => ({
