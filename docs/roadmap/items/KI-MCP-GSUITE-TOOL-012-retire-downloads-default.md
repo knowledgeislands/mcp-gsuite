@@ -3,6 +3,7 @@ ki-id: KI-MCP-GSUITE-TOOL-012
 ki-area: TOOL
 title: Retire the Downloads default
 ki-purpose: corrective
+ki-theme: foundations
 ki-component: tool-surface
 ki-priority: high
 ki-size: m
