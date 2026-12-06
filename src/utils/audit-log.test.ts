@@ -6,8 +6,11 @@ import type { AccessLevel } from '../config/index.js'
 import type { AuditConfig } from './audit-log.js'
 
 describe('appendAuditEvent / withAuditLog (mcp-gsuite)', () => {
-  const tmpDir = path.join(os.tmpdir(), 'mcp-gsuite-audit-log-tests', `run-${process.pid}-${Date.now()}`)
-  const logPath = path.join(tmpDir, 'audit.jsonl')
+  // A fresh directory per test, so a write still in flight from one test can
+  // never land in the next test's log.
+  let tmpDir = ''
+  let logPath = ''
+  let testCount = 0
 
   // Build an AuditConfig literal; tests override only the fields they need.
   const auditCfg = (over: Partial<AuditConfig> = {}): AuditConfig => ({
@@ -19,6 +22,9 @@ describe('appendAuditEvent / withAuditLog (mcp-gsuite)', () => {
   })
 
   beforeEach(async () => {
+    testCount += 1
+    tmpDir = path.join(os.tmpdir(), 'mcp-gsuite-audit-log-tests', `run-${process.pid}-${Date.now()}-${testCount}`)
+    logPath = path.join(tmpDir, 'audit.jsonl')
     await fs.mkdir(tmpDir, { recursive: true })
     vi.resetModules()
   })
@@ -27,7 +33,22 @@ describe('appendAuditEvent / withAuditLog (mcp-gsuite)', () => {
     await fs.rm(tmpDir, { recursive: true, force: true })
   })
 
-  const flushAsync = () => new Promise((r) => setTimeout(r, 20))
+  // Wait for every queued audit write to finish. Appends run through one
+  // promise chain, so awaiting a sentinel append (to a separate file, with
+  // rotation off) resolves only after all earlier writes; a fixed sleep is not
+  // enough under coverage load.
+  const flushAsync = async (): Promise<void> => {
+    const { appendAuditEvent } = await import('./audit-log.js')
+    await appendAuditEvent(auditCfg({ path: path.join(tmpDir, 'flush-sentinel.jsonl'), maxBytes: 0 }), {
+      ts: new Date(0).toISOString(),
+      server: 'test',
+      tool: 'flush',
+      level: 'read',
+      ok: true,
+      duration_ms: 0,
+      args: {}
+    })
+  }
 
   it('appends an event for a destructive-level tool with the server name set', async () => {
     const { withAuditLog } = await import('./audit-log.js')
