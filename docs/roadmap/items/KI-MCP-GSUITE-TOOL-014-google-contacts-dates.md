@@ -9,13 +9,12 @@ ki-component: tool-surface
 ki-priority: high
 ki-size: m
 ki-assignee: work/ki.tools
-ki-horizon: now
-ki-status: awaiting-review
+ki-status: done
 ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: 0610f4409b49622ed2fe3ff6a8815552b3ae6dd2
 ki-created-at: 2026-12-04T17:58:20Z
-ki-updated-at: 2026-12-04T18:30:00Z
+ki-updated-at: 2026-12-06T04:49:01Z
 ---
 
 # KI-MCP-GSUITE-TOOL-014: Google Contacts dates
@@ -105,9 +104,15 @@ A blind review on 4 December 2026 found that a birthday update replaced every bi
 
 Gate after the fix: `vitest run --coverage`, 31 files and 881 tests, 100% statements, branches, functions and lines; `biome check .` clean apart from the existing schema-version notice; `bun run ki:test:smoke` passed on both protocol eras with 57 tools and no sending tool; `ki repo audit --repo .` FAIL=0, its warnings the existing DOC-2, HOOK-4, HOOK-7 and ROAD-1. No live Google calls.
 
+Live acceptance on 6 December 2026, after the delivery gate above: the read-only contacts probe passed against Google, Kris checked the test contact by hand, and v0.12.0 is live in mcporter. These are the two post-re-consent criteria in Acceptance.
+
 ### Mini recap
 
 Google Contacts reads and etag-guarded date writes are in place, awaiting release and re-consent. No learning route is proposed.
+
+## Done
+
+Accepted 6 December 2026 by Kris (CONTACTS-ACCEPT a) on the review packet above: the probe passed, he checked the test contact, and v0.12.0 is live in mcporter. The stale-client defect found during the rollout is KI-MCP-GSUITE-TOOL-015, which stays open and does not depend on this record.
 
 ## Discussion
 
