@@ -1,8 +1,8 @@
 ---
 ki-id: KI-MCP-GSUITE-TOOL-016
 ki-area: TOOL
-title: Google calendar sync for ki-calendars
-ki-project: mcp-gsuite
+title: Google calendar sync
+ki-project: timelines
 ki-kind: deliver
 ki-purpose: capability
 ki-priority: low
@@ -13,10 +13,10 @@ ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: null
 ki-created-at: 2026-12-09T23:10:00Z
-ki-updated-at: 2026-12-09T23:10:00Z
+ki-updated-at: 2026-12-17T04:55:00Z
 ---
 
-# KI-MCP-GSUITE-TOOL-016: Google calendar sync for ki-calendars
+# KI-MCP-GSUITE-TOOL-016: Google calendar sync
 
 ## Goal
 
