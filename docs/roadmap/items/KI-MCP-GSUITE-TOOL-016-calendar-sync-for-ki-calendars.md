@@ -24,7 +24,7 @@ A knowledge base's declared Google calendar sources reach its `ki-calendars` set
 
 ## Context
 
-Moved here from ki.tools change 17 (Timelines' rollout), step 3, when that change closed on 9 December 2026. Kris confirmed Google first, through mcp-gsuite, on 3 December 2026 (OVERNIGHT-CONFIRM a). The skill `ki-calendars` is signed off (KI-HARNESS-GOV-243).
+Moved here from ki.tools change 17 (Timelines' rollout), step 3, when that change closed on 9 December 2026. Google comes first, through mcp-gsuite. The skill `ki-calendars` is signed off (KI-HARNESS-GOV-243).
 
 ## Boundary
 

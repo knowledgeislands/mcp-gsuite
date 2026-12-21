@@ -97,7 +97,3 @@ Requiring a root, rather than falling back to `~/Downloads`, follows the owner's
 ### Separate from MCP_GSUITE_DOWNLOAD_PATH
 
 The save roots are a new variable rather than a widened `MCP_GSUITE_DOWNLOAD_PATH`, matching `MCP_M365_ATTACHMENT_ROOTS` in `mcp-m365`, so that saving attacker-supplied bytes does not widen what draft attachments may read, and the other way round.
-
-### Acceptance
-
-SIGNOFF-QUICK a, sign-off bundle 1, Kris's voice room, 09:24 GMT.

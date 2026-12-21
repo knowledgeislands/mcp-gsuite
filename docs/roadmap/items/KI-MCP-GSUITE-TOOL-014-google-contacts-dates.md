@@ -25,7 +25,7 @@ mcp-gsuite reads Google Contacts and keeps each person's birthday and significan
 
 ## Context
 
-Birthdays and anniversaries now live on each person in Google Contacts, under personal.summit's DATES-HOME a, and Lupin has 13 dates waiting to move. Kris asked on 4 December 2026, through Loreward, for mcp-gsuite to support Google Contacts. The server has no People API client and its default scopes do not include contacts.
+Birthdays and anniversaries now live on each person in Google Contacts, under personal.summit's DATES-HOME, and Lupin has 13 dates waiting to move. mcp-gsuite is to support Google Contacts. The server has no People API client and its default scopes do not include contacts.
 
 ## Boundary
 
@@ -112,7 +112,7 @@ Google Contacts reads and etag-guarded date writes are in place, awaiting releas
 
 ## Done
 
-Accepted 6 December 2026 by Kris (CONTACTS-ACCEPT a) on the review packet above: the probe passed, he checked the test contact, and v0.12.0 is live in mcporter. The stale-client defect found during the rollout is KI-MCP-GSUITE-TOOL-015, which stays open and does not depend on this record.
+Accepted 6 December 2026 by Kris on the review packet above: the probe passed, he checked the test contact, and v0.12.0 is live in mcporter. The stale-client defect found during the rollout is KI-MCP-GSUITE-TOOL-015, which stays open and does not depend on this record.
 
 ## Discussion
 

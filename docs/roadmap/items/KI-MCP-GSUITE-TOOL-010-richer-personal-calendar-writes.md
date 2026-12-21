@@ -24,7 +24,7 @@ The owner can create and change personal calendar entries the way Google Calenda
 
 ## Context
 
-Kris asked on 28 November 2026, through Kinward, for the calendar tools to write what Google Calendar supports but the tools cannot yet. `gsuite_calendar_event_create` and `gsuite_calendar_event_update` take only RFC 3339 timestamps, so an all-day entry cannot be made; they cannot set `transparency` (free or busy) or per-event `reminders`. The Calendar v3 API takes an all-day boundary as `{date}` with an exclusive end date, `transparency` as `transparent` or `opaque`, and `reminders` as `useDefault` plus at most five overrides of method `popup` or `email`, each between 0 and 40320 minutes before.
+The calendar tools are to write what Google Calendar supports but the tools cannot yet. `gsuite_calendar_event_create` and `gsuite_calendar_event_update` take only RFC 3339 timestamps, so an all-day entry cannot be made; they cannot set `transparency` (free or busy) or per-event `reminders`. The Calendar v3 API takes an all-day boundary as `{date}` with an exclusive end date, `transparency` as `transparent` or `opaque`, and `reminders` as `useDefault` plus at most five overrides of method `popup` or `email`, each between 0 and 40320 minutes before.
 
 The request also named a delete tool. `gsuite_calendar_event_delete` already exists with the asked-for guard (meetings refused, `sendUpdates: "none"`, `DESTRUCTIVE_REMOTE`, dry run by default); it is hidden in the owner's daemon because that runs at `MCP_GSUITE_ACCESS_LEVEL=write`.
 
@@ -102,8 +102,4 @@ The request named a new `gsuite_calendar_event_delete`. It has shipped since the
 
 ### Delete and the Bin
 
-GSUITE-CAL-DELETE a, settled on 3 December 2026, would move `gsuite_calendar_event_delete` to a write preset if Google's documentation confirmed that an event deleted through the API goes to Google Calendar's Bin for about 30 days. It does not confirm it. The [Calendar Help page on deleting an event](https://support.google.com/calendar/answer/37113?hl=en-GB) gives the Bin and its 30 days for events deleted in Calendar itself, and says nothing about the API. The [`events.delete` reference](https://developers.google.com/workspace/calendar/api/v3/reference/events/delete) says only "Deletes an event", and the [Events resource](https://developers.google.com/workspace/calendar/api/v3/reference/events) says a cancelled event on the organiser's calendar keeps its details "so that they can be restored (undeleted)" but "will eventually disappear", with no Bin and no period. The delete therefore stays `DESTRUCTIVE_REMOTE`, and no record was captured for the move.
-
-### Acceptance
-
-SIGNOFF-GSUITE-010 a, Kris's voice room, 09:27 GMT.
+GSUITE-CAL-DELETE would move `gsuite_calendar_event_delete` to a write preset if Google's documentation confirmed that an event deleted through the API goes to Google Calendar's Bin for about 30 days. It does not confirm it. The [Calendar Help page on deleting an event](https://support.google.com/calendar/answer/37113?hl=en-GB) gives the Bin and its 30 days for events deleted in Calendar itself, and says nothing about the API. The [`events.delete` reference](https://developers.google.com/workspace/calendar/api/v3/reference/events/delete) says only "Deletes an event", and the [Events resource](https://developers.google.com/workspace/calendar/api/v3/reference/events) says a cancelled event on the organiser's calendar keeps its details "so that they can be restored (undeleted)" but "will eventually disappear", with no Bin and no period. The delete therefore stays `DESTRUCTIVE_REMOTE`, and no record was captured for the move.
