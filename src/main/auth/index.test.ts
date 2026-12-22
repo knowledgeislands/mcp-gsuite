@@ -156,6 +156,15 @@ describe('saveTokensFromAuthFlow / atomic write', () => {
     expect(stat.mode & 0o777).toBe(0o600)
   })
 
+  it('creates a missing nested store folder at mode 0700 and writes the file', () => {
+    const nested = path.join(tmpDir, 'missing', 'nested', 'store')
+    const nestedPath = path.join(nested, 'tokens.json')
+    saveTokensFromAuthFlow({ ...auth, tokenStorePath: nestedPath }, { access_token: 'a', refresh_token: 'r' })
+    expect(fs.statSync(nested).mode & 0o777).toBe(0o700)
+    expect(fs.statSync(nestedPath).mode & 0o777).toBe(0o600)
+    expect(JSON.parse(fs.readFileSync(nestedPath, 'utf8'))).toMatchObject({ refresh_token: 'r' })
+  })
+
   it('writes valid JSON containing the token fields', () => {
     saveTokensFromAuthFlow(auth, { access_token: 'access-1', refresh_token: 'refresh-1', expiry_date: 999 })
     const parsed = JSON.parse(fs.readFileSync(tokenPath, 'utf8'))

@@ -16,12 +16,15 @@
  */
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import path from 'node:path'
 import { CodeChallengeMethod, type Credentials } from 'google-auth-library'
 import { google } from 'googleapis'
 import type { OAuth2Client } from 'googleapis-common'
 import type { AuthConfig } from '../../config/index.js'
 
 const atomicWrite = (filePath: string, contents: string): void => {
+  // Create a missing store folder (private, 0700); an existing one is left as it is.
+  fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 })
   const tmp = `${filePath}.tmp.${process.pid}.${crypto.randomBytes(6).toString('hex')}`
   fs.writeFileSync(tmp, contents, { encoding: 'utf8', mode: 0o600 })
   fs.renameSync(tmp, filePath)

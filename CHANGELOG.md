@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving tokens no longer fails with ENOENT when the token store's folder is missing: the folder is now created (recursive, mode 0700) before the temporary file is written. An existing folder keeps its permissions.
+
 ## [0.12.0] - 2026-12-04
 
 Google Contacts joins the server, so a person's birthday and significant dates, such as an anniversary, can live on their contact. **Re-consent needed:** the default scopes now include `contacts`, so enable the People API, declare the scope on the consent screen and sign in again with `gsuite_auth_start`; until then the contacts tools return 403 and every other tool works as before.
