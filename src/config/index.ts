@@ -42,7 +42,7 @@ const hydrateEnvFromFiles = (): void => {
 }
 
 export const SERVER_NAME = 'mcp-gsuite'
-export const SERVER_VERSION = '0.12.0'
+export const SERVER_VERSION = '0.12.1'
 
 /**
  * Single ordinal access level. Each level implies all lower ones:
