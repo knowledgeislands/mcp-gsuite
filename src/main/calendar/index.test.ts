@@ -8,9 +8,16 @@ vi.mock('../google-client/index.js', () => ({
 import type { RemindersInput } from './index.js'
 
 const client = await import('../google-client/index.js')
-const { ATTENDEES_REFUSED, createEvent, deleteEvent, getEvent, listCalendars, listEvents, updateEvent } = await import(
-  './index.js'
-)
+const {
+  ATTENDEES_REFUSED,
+  createEvent,
+  deleteEvent,
+  getEvent,
+  listCalendars,
+  listEvents,
+  MAX_INSTANCE_PAGES,
+  updateEvent
+} = await import('./index.js')
 
 const calendarServiceMock = client.calendarService as ReturnType<typeof vi.fn>
 
@@ -26,7 +33,8 @@ const makeCalendar = () => ({
     get: vi.fn(),
     insert: vi.fn(),
     patch: vi.fn(),
-    delete: vi.fn()
+    delete: vi.fn(),
+    instances: vi.fn()
   }
 })
 
@@ -782,7 +790,7 @@ describe('deleteEvent', () => {
     calendarServiceMock.mockReturnValue(calendar)
 
     const r = await deleteEvent(cfg, { eventId: 'e1', dry_run: false })
-    expect(JSON.parse(r.content[0].text)).toEqual({ eventId: 'e1', dry_run: false, deleted: true })
+    expect(JSON.parse(r.content[0].text)).toEqual({ eventId: 'e1', scope: 'single', dry_run: false, deleted: true })
     expect(calendar.events.delete).toHaveBeenCalledWith({ calendarId: 'primary', eventId: 'e1', sendUpdates: 'none' })
   })
 
@@ -794,6 +802,7 @@ describe('deleteEvent', () => {
     const r = await deleteEvent(cfg, { calendarId: 'other@example.com', eventId: 'e1', dry_run: true })
     expect(JSON.parse(r.content[0].text)).toEqual({
       eventId: 'e1',
+      scope: 'single',
       dry_run: true,
       deleted: false,
       would_delete: {
@@ -843,5 +852,415 @@ describe('deleteEvent', () => {
     const r = await deleteEvent(cfg, { eventId: 'gone', dry_run: false })
     expect(r).toHaveProperty('isError', true)
     expect(r.content[0].text).toBe('Error deleting event: HTTP 410: Resource has been deleted')
+  })
+})
+
+// ── recurrence and time zones ──
+
+const LONDON = 'Europe/London'
+const timedSeries = (extra: Record<string, unknown> = {}) =>
+  personal({
+    start: { dateTime: '2027-01-01T10:00:00Z', timeZone: LONDON },
+    end: { dateTime: '2027-01-01T11:00:00Z', timeZone: LONDON },
+    recurrence: ['RRULE:FREQ=MONTHLY;BYMONTHDAY=1'],
+    ...extra
+  })
+
+describe('recurrence in read output', () => {
+  it('lists an occurrence with its series id and time zone', async () => {
+    const calendar = makeCalendar()
+    calendar.events.list.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 'e1_20270101T100000Z',
+            summary: 'Rent',
+            start: { dateTime: '2027-01-01T10:00:00Z', timeZone: LONDON },
+            end: { dateTime: '2027-01-01T11:00:00Z', timeZone: LONDON },
+            status: 'confirmed',
+            recurringEventId: 'e1'
+          }
+        ]
+      }
+    })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await listEvents(cfg, {})
+    expect(JSON.parse(r.content[0].text).events[0]).toEqual({
+      eventId: 'e1_20270101T100000Z',
+      summary: 'Rent',
+      start: '2027-01-01T10:00:00Z',
+      end: '2027-01-01T11:00:00Z',
+      allDay: false,
+      status: 'confirmed',
+      showAs: 'busy',
+      recurringEventId: 'e1',
+      timeZone: LONDON
+    })
+  })
+
+  it('gets a series with its recurrence lines', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(timedSeries())
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await getEvent(cfg, { eventId: 'e1' })
+    const event = JSON.parse(r.content[0].text)
+    expect(event.recurrence).toEqual(['RRULE:FREQ=MONTHLY;BYMONTHDAY=1'])
+    expect(event.timeZone).toBe(LONDON)
+  })
+})
+
+describe('createEvent recurrence', () => {
+  it('creates a monthly timed series in a time zone', async () => {
+    const calendar = makeCalendar()
+    calendar.events.insert.mockResolvedValue(timedSeries())
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await createEvent(cfg, {
+      summary: 'Rent',
+      start: '2027-01-01T10:00:00',
+      end: '2027-01-01T11:00:00',
+      recurrence: 'FREQ=MONTHLY;BYMONTHDAY=1',
+      timeZone: LONDON
+    })
+    expect(r).not.toHaveProperty('isError')
+    expect(JSON.parse(r.content[0].text).recurrence).toEqual(['RRULE:FREQ=MONTHLY;BYMONTHDAY=1'])
+    expect(calendar.events.insert).toHaveBeenCalledWith({
+      calendarId: 'primary',
+      sendUpdates: 'none',
+      requestBody: {
+        summary: 'Rent',
+        start: { dateTime: '2027-01-01T10:00:00', timeZone: LONDON },
+        end: { dateTime: '2027-01-01T11:00:00', timeZone: LONDON },
+        description: undefined,
+        location: undefined,
+        recurrence: ['RRULE:FREQ=MONTHLY;BYMONTHDAY=1']
+      }
+    })
+  })
+
+  it('creates a yearly all-day series without a time zone', async () => {
+    const calendar = makeCalendar()
+    calendar.events.insert.mockResolvedValue({ data: { id: 'b1' } })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    await createEvent(cfg, {
+      summary: 'Birthday',
+      start: '2027-03-14',
+      end: '2027-03-15',
+      recurrence: ['RRULE:FREQ=YEARLY', 'EXDATE;VALUE=DATE:20280314']
+    })
+    expect(calendar.events.insert.mock.calls[0][0].requestBody).toMatchObject({
+      start: { date: '2027-03-14' },
+      end: { date: '2027-03-15' },
+      recurrence: ['RRULE:FREQ=YEARLY', 'EXDATE;VALUE=DATE:20280314']
+    })
+  })
+
+  it.each([
+    [
+      'a repeating timed event without a time zone',
+      { start: '2027-01-01T10:00:00Z', end: '2027-01-01T11:00:00Z', recurrence: 'FREQ=WEEKLY' },
+      /needs `timeZone`/
+    ],
+    [
+      'an unknown time zone',
+      { start: '2027-01-01T10:00:00Z', end: '2027-01-01T11:00:00Z', timeZone: 'Mars/Olympus' },
+      /IANA time zone/
+    ],
+    [
+      'a time zone on an all-day event',
+      { start: '2027-01-01', end: '2027-01-02', timeZone: LONDON },
+      /only to a timed/
+    ],
+    ['an invalid rule', { start: '2027-01-01', end: '2027-01-02', recurrence: 'FREQ=FORTNIGHTLY' }, /FREQ must be/],
+    [
+      'a timed UNTIL on an all-day series',
+      { start: '2027-01-01', end: '2027-01-02', recurrence: 'FREQ=YEARLY;UNTIL=20300101T000000Z' },
+      /all-day event repeats by dates/
+    ]
+  ])('refuses %s before calling Google', async (_label, args, message) => {
+    const calendar = makeCalendar()
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await createEvent(cfg, { summary: 'S', ...args })
+    expect(r).toHaveProperty('isError', true)
+    expect(r.content[0].text).toMatch(message)
+    expect(calendar.events.insert).not.toHaveBeenCalled()
+  })
+})
+
+describe('updateEvent recurrence', () => {
+  it('sets recurrence on a timed event that already has a time zone', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(timedSeries({ recurrence: undefined }))
+    calendar.events.patch.mockResolvedValue(timedSeries())
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await updateEvent(cfg, { eventId: 'e1', recurrence: ['RRULE:FREQ=MONTHLY;BYMONTHDAY=1'] })
+    expect(r).not.toHaveProperty('isError')
+    expect(calendar.events.patch).toHaveBeenCalledWith({
+      calendarId: 'primary',
+      eventId: 'e1',
+      sendUpdates: 'none',
+      requestBody: { recurrence: ['RRULE:FREQ=MONTHLY;BYMONTHDAY=1'] }
+    })
+  })
+
+  it('sets a time zone with a recurrence, on both ends', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(personal())
+    calendar.events.patch.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    await updateEvent(cfg, { eventId: 'e1', recurrence: 'FREQ=WEEKLY;COUNT=4', timeZone: LONDON })
+    expect(calendar.events.patch.mock.calls[0][0].requestBody).toEqual({
+      start: { timeZone: LONDON },
+      end: { timeZone: LONDON },
+      recurrence: ['RRULE:FREQ=WEEKLY;COUNT=4']
+    })
+  })
+
+  it('moves a series with a new time zone beside the new times', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(timedSeries())
+    calendar.events.patch.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    await updateEvent(cfg, {
+      eventId: 'e1',
+      start: '2027-01-01T09:00:00',
+      end: '2027-01-01T10:00:00',
+      timeZone: 'Europe/Paris'
+    })
+    expect(calendar.events.patch.mock.calls[0][0].requestBody).toEqual({
+      start: { dateTime: '2027-01-01T09:00:00', date: null, timeZone: 'Europe/Paris' },
+      end: { dateTime: '2027-01-01T10:00:00', date: null, timeZone: 'Europe/Paris' }
+    })
+  })
+
+  it('renames a series without re-checking its recurrence', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(timedSeries({ recurrence: ['RRULE:FREQ=DAILY;UNTIL=20301231T100000'] }))
+    calendar.events.patch.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await updateEvent(cfg, { eventId: 'e1', summary: 'Rent due' })
+    expect(r).not.toHaveProperty('isError')
+  })
+
+  it('leaves an event with no start to Google', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue({ data: { id: 'e1', organizer: { self: true } } })
+    calendar.events.patch.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await updateEvent(cfg, { eventId: 'e1', recurrence: 'FREQ=DAILY' })
+    expect(r).not.toHaveProperty('isError')
+  })
+
+  it.each([
+    [
+      'recurrence on one occurrence',
+      timedSeries({ recurringEventId: 's1', recurrence: undefined }),
+      { recurrence: 'FREQ=DAILY' },
+      /one occurrence of the series s1/
+    ],
+    ['a repeating timed event with no time zone', personal(), { recurrence: 'FREQ=DAILY' }, /needs `timeZone`/],
+    [
+      'a time zone on an all-day event',
+      personal({ start: { date: '2027-01-01' }, end: { date: '2027-01-02' } }),
+      { timeZone: LONDON },
+      /only to a timed/
+    ],
+    [
+      'a time zone with new all-day dates',
+      personal(),
+      { start: '2027-01-01', end: '2027-01-02', timeZone: LONDON },
+      /only to a timed/
+    ],
+    [
+      'an all-day move that leaves a timed UNTIL',
+      timedSeries({ recurrence: ['RRULE:FREQ=DAILY;UNTIL=20301231T100000Z'] }),
+      { start: '2027-01-01', end: '2027-01-02' },
+      /all-day event repeats by dates/
+    ],
+    [
+      'new times on a series with no start or time zone',
+      { data: { id: 'e1', organizer: { self: true }, recurrence: ['RRULE:FREQ=DAILY'] } },
+      { start: '2027-01-01T10:00:00Z', end: '2027-01-01T11:00:00Z' },
+      /needs `timeZone`/
+    ]
+  ])('refuses %s', async (_label, current, args, message) => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(current)
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await updateEvent(cfg, { eventId: 'e1', ...args })
+    expect(r).toHaveProperty('isError', true)
+    expect(r.content[0].text).toMatch(message)
+    expect(calendar.events.patch).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['an invalid rule', { recurrence: 'RRULE:COUNT=2' }, /needs FREQ/],
+    ['an unknown time zone', { timeZone: 'Nowhere' }, /IANA time zone/]
+  ])('refuses %s before reading the event', async (_label, args, message) => {
+    const calendar = makeCalendar()
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await updateEvent(cfg, { eventId: 'e1', ...args })
+    expect(r.content[0].text).toMatch(message)
+    expect(calendar.events.get).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleteEvent series and occurrences', () => {
+  const occurrence = (extra: Record<string, unknown> = {}) => ({
+    id: 'e1_20270201T100000Z',
+    summary: 'Rent',
+    organizer: { self: true },
+    recurringEventId: 'e1',
+    ...extra
+  })
+
+  it('deletes a whole series after reading every occurrence, page by page', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(timedSeries())
+    calendar.events.instances
+      .mockResolvedValueOnce({ data: { items: [occurrence()], nextPageToken: 'p2' } })
+      .mockResolvedValueOnce({ data: {} })
+    calendar.events.delete.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await deleteEvent(cfg, { eventId: 'e1', dry_run: false })
+    expect(JSON.parse(r.content[0].text)).toEqual({ eventId: 'e1', scope: 'series', dry_run: false, deleted: true })
+    expect(calendar.events.instances).toHaveBeenNthCalledWith(1, {
+      calendarId: 'primary',
+      eventId: 'e1',
+      maxResults: 2500,
+      pageToken: undefined
+    })
+    expect(calendar.events.instances).toHaveBeenNthCalledWith(2, {
+      calendarId: 'primary',
+      eventId: 'e1',
+      maxResults: 2500,
+      pageToken: 'p2'
+    })
+    expect(calendar.events.delete).toHaveBeenCalledWith({ calendarId: 'primary', eventId: 'e1', sendUpdates: 'none' })
+  })
+
+  it('previews a series with its recurrence', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(timedSeries())
+    calendar.events.instances.mockResolvedValue({ data: { items: [] } })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await deleteEvent(cfg, { eventId: 'e1', dry_run: true })
+    const out = JSON.parse(r.content[0].text)
+    expect(out).toMatchObject({ scope: 'series', dry_run: true, deleted: false })
+    expect(out.would_delete.recurrence).toEqual(['RRULE:FREQ=MONTHLY;BYMONTHDAY=1'])
+    expect(calendar.events.delete).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'with guests',
+      occurrence({ attendees: [{ email: 'a@example.com' }] }),
+      /occurrence e1_20270201T100000Z \("Rent"\) of the series e1 is a meeting/
+    ],
+    [
+      'with no id, summary or organiser flag',
+      { recurringEventId: 'e1' },
+      /occurrence {2}\(""\) of the series e1 is a meeting/
+    ]
+  ])('refuses a series whose occurrence is a meeting %s, live or preview', async (_label, item, message) => {
+    for (const dry_run of [false, true]) {
+      const calendar = makeCalendar()
+      calendar.events.get.mockResolvedValue(timedSeries())
+      calendar.events.instances.mockResolvedValue({ data: { items: [occurrence(), item] } })
+      calendarServiceMock.mockReturnValue(calendar)
+
+      const r = await deleteEvent(cfg, { eventId: 'e1', dry_run })
+      expect(r).toHaveProperty('isError', true)
+      expect(r.content[0].text).toMatch(message)
+      expect(calendar.events.delete).not.toHaveBeenCalled()
+    }
+  })
+
+  it('refuses a series with more occurrences than it can check', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValue(timedSeries())
+    calendar.events.instances.mockResolvedValue({ data: { items: [occurrence()], nextPageToken: 'more' } })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await deleteEvent(cfg, { eventId: 'e1', dry_run: false })
+    expect(r.content[0].text).toMatch(/has more than 25000 occurrences/)
+    expect(calendar.events.instances).toHaveBeenCalledTimes(MAX_INSTANCE_PAGES)
+    expect(calendar.events.delete).not.toHaveBeenCalled()
+  })
+
+  it('deletes one occurrence after checking it and its series', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get
+      .mockResolvedValueOnce({ data: occurrence({ start: { dateTime: '2027-02-01T10:00:00Z', timeZone: LONDON } }) })
+      .mockResolvedValueOnce(timedSeries())
+    calendar.events.delete.mockResolvedValue({ data: {} })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await deleteEvent(cfg, { eventId: 'e1_20270201T100000Z', dry_run: false })
+    expect(JSON.parse(r.content[0].text)).toEqual({
+      eventId: 'e1_20270201T100000Z',
+      scope: 'occurrence',
+      recurringEventId: 'e1',
+      dry_run: false,
+      deleted: true
+    })
+    expect(calendar.events.get).toHaveBeenNthCalledWith(2, { calendarId: 'primary', eventId: 'e1' })
+    expect(calendar.events.instances).not.toHaveBeenCalled()
+    expect(calendar.events.delete).toHaveBeenCalledWith({
+      calendarId: 'primary',
+      eventId: 'e1_20270201T100000Z',
+      sendUpdates: 'none'
+    })
+  })
+
+  it('previews one occurrence with its series id', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValueOnce({ data: occurrence() }).mockResolvedValueOnce(timedSeries())
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await deleteEvent(cfg, { eventId: 'e1_20270201T100000Z', dry_run: true })
+    expect(JSON.parse(r.content[0].text)).toMatchObject({
+      scope: 'occurrence',
+      recurringEventId: 'e1',
+      dry_run: true,
+      would_delete: { eventId: 'e1_20270201T100000Z', recurringEventId: 'e1' }
+    })
+    expect(calendar.events.delete).not.toHaveBeenCalled()
+  })
+
+  it.each(MEETINGS)('refuses an occurrence of a series that is %s, live or preview', async (_label, shape) => {
+    for (const dry_run of [false, true]) {
+      const calendar = makeCalendar()
+      calendar.events.get.mockResolvedValueOnce({ data: occurrence() }).mockResolvedValueOnce(timedSeries(shape))
+      calendarServiceMock.mockReturnValue(calendar)
+
+      const r = await deleteEvent(cfg, { eventId: 'e1_20270201T100000Z', dry_run })
+      expect(r).toHaveProperty('isError', true)
+      expect(r.content[0].text).toMatch(/Refused: event e1 \("Doomed"\) is a meeting, and deleting an occurrence of it/)
+      expect(calendar.events.delete).not.toHaveBeenCalled()
+    }
+  })
+
+  it('refuses an occurrence that is itself a meeting, before reading its series', async () => {
+    const calendar = makeCalendar()
+    calendar.events.get.mockResolvedValueOnce({ data: occurrence({ attendees: [{ email: 'a@example.com' }] }) })
+    calendarServiceMock.mockReturnValue(calendar)
+
+    const r = await deleteEvent(cfg, { eventId: 'e1_20270201T100000Z', dry_run: true })
+    expect(r.content[0].text).toMatch(/Refused: event e1_20270201T100000Z \("Rent"\) is a meeting/)
+    expect(calendar.events.get).toHaveBeenCalledTimes(1)
   })
 })

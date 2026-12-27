@@ -7,13 +7,18 @@ import type { calendar_v3 } from 'googleapis'
 import type { Config } from '../../config/index.js'
 import { errorResult, jsonResult } from '../../utils/results.js'
 import { calendarService } from '../google-client/index.js'
+import { checkRecurrenceKind, isTimeZone, parseRecurrence } from './recurrence.js'
+
+export { MAX_RECURRENCE_LINES } from './recurrence.js'
 
 /**
  * Project a Calendar event down to the fields the tools return. `start`/`end`
  * collapse the API's `{dateTime}` / all-day `{date}` alternatives to a single
  * string, and `allDay` says which one it was; `showAs` reads `transparency`,
  * which Google omits for a busy event, its default; `location` appears only
- * when the event has one.
+ * when the event has one. A series carries its `recurrence` lines and the time
+ * zone it repeats in; one occurrence of a series carries `recurringEventId`,
+ * the series' own id.
  */
 const trimEvent = (e: calendar_v3.Schema$Event) => ({
   eventId: e.id ?? '',
@@ -23,7 +28,10 @@ const trimEvent = (e: calendar_v3.Schema$Event) => ({
   allDay: Boolean(e.start?.date),
   status: e.status ?? '',
   showAs: e.transparency === 'transparent' ? ('free' as const) : ('busy' as const),
-  ...(e.location ? { location: e.location } : {})
+  ...(e.location ? { location: e.location } : {}),
+  ...(e.recurrence?.length ? { recurrence: e.recurrence } : {}),
+  ...(e.recurringEventId ? { recurringEventId: e.recurringEventId } : {}),
+  ...(e.start?.timeZone ? { timeZone: e.start.timeZone } : {})
 })
 
 export const listCalendars = async (cfg: Config) => {
@@ -213,6 +221,20 @@ const toEventDateTime = (b: Boundary, clearOther: boolean): calendar_v3.Schema$E
     ? { date: b.value, ...(clearOther ? { dateTime: null } : {}) }
     : { dateTime: b.value, ...(clearOther ? { date: null } : {}) }
 
+/** Refuse a time zone the runtime does not know, before Google is called. */
+const checkTimeZone = (timeZone: string | undefined): void => {
+  if (timeZone !== undefined && !isTimeZone(timeZone)) {
+    throw new Error(
+      `\`timeZone\` must be an IANA time zone name such as Europe/London; got ${JSON.stringify(timeZone)}.`
+    )
+  }
+}
+
+const ALL_DAY_TIME_ZONE_REFUSED = '`timeZone` applies only to a timed event; an all-day event has no time zone.'
+
+const REPEATING_NEEDS_TIME_ZONE =
+  'A repeating timed event needs `timeZone`, an IANA name such as Europe/London: Google expands the series in it, so the times hold across clock changes.'
+
 /**
  * Build the API's `reminders` from the caller's: the calendar's default unless
  * overrides are given, refusing overrides beside `useDefault: true` and any
@@ -244,6 +266,34 @@ const buildReminders = (reminders: RemindersInput, clearOverrides: boolean): cal
   return { useDefault: false, overrides: list.map(({ method, minutes }) => ({ method, minutes })) }
 }
 
+/**
+ * Check an update against the event it changes: recurrence belongs to a series,
+ * never to one occurrence; a time zone only to a timed event; a repeating timed
+ * event keeps one; and the series' UNTIL, RDATE and EXDATE stay the same kind
+ * as its start when either changes.
+ */
+const checkRecurringUpdate = (
+  eventId: string,
+  current: calendar_v3.Schema$Event,
+  change: { startAt?: Boundary; endAt?: Boundary; lines?: string[]; timeZone?: string }
+): void => {
+  const { startAt, endAt, lines, timeZone } = change
+  if (lines && current.recurringEventId) {
+    throw new Error(
+      `Event ${eventId} is one occurrence of the series ${current.recurringEventId}; set \`recurrence\` on the series instead.`
+    )
+  }
+  const currentKind = currentBoundary(current.start)?.kind
+  const kind = (startAt ?? endAt)?.kind ?? currentKind
+  if (timeZone !== undefined && kind === 'date') throw new Error(ALL_DAY_TIME_ZONE_REFUSED)
+  const resulting = lines ?? current.recurrence ?? []
+  if (resulting.length === 0 || kind === undefined) return
+  if (lines || kind !== currentKind) checkRecurrenceKind(resulting, kind)
+  if (kind === 'dateTime' && (timeZone ?? current.start?.timeZone) === undefined) {
+    throw new Error(REPEATING_NEEDS_TIME_ZONE)
+  }
+}
+
 export const createEvent = async (
   cfg: Config,
   {
@@ -255,6 +305,8 @@ export const createEvent = async (
     location,
     showAs,
     reminders,
+    recurrence,
+    timeZone,
     attendees
   }: {
     calendarId?: string
@@ -265,6 +317,8 @@ export const createEvent = async (
     location?: string
     showAs?: ShowAs
     reminders?: RemindersInput
+    recurrence?: string | string[]
+    timeZone?: string
     attendees?: unknown
   }
 ) => {
@@ -274,13 +328,22 @@ export const createEvent = async (
     const startAt = parseBoundary('start', start)
     const endAt = parseBoundary('end', end)
     checkWindow(startAt, endAt)
+    checkTimeZone(timeZone)
+    if (timeZone !== undefined && startAt.kind === 'date') throw new Error(ALL_DAY_TIME_ZONE_REFUSED)
+    const lines = recurrence === undefined ? undefined : parseRecurrence(recurrence)
+    if (lines) {
+      checkRecurrenceKind(lines, startAt.kind)
+      if (startAt.kind === 'dateTime' && timeZone === undefined) throw new Error(REPEATING_NEEDS_TIME_ZONE)
+    }
+    const zone = timeZone === undefined ? {} : { timeZone }
     const requestBody: calendar_v3.Schema$Event = {
       summary,
-      start: toEventDateTime(startAt, false),
-      end: toEventDateTime(endAt, false),
+      start: { ...toEventDateTime(startAt, false), ...zone },
+      end: { ...toEventDateTime(endAt, false), ...zone },
       description,
       location
     }
+    if (lines) requestBody.recurrence = lines
     if (showAs !== undefined) requestBody.transparency = TRANSPARENCY[showAs]
     if (reminders !== undefined) requestBody.reminders = buildReminders(reminders, false)
     const calendar = calendarService(cfg.auth)
@@ -307,6 +370,8 @@ export const updateEvent = async (
     location,
     showAs,
     reminders,
+    recurrence,
+    timeZone,
     attendees
   }: {
     calendarId?: string
@@ -318,6 +383,8 @@ export const updateEvent = async (
     location?: string
     showAs?: ShowAs
     reminders?: RemindersInput
+    recurrence?: string | string[]
+    timeZone?: string
     attendees?: unknown
   }
 ) => {
@@ -328,6 +395,8 @@ export const updateEvent = async (
     const endAt = end === undefined ? undefined : parseBoundary('end', end)
     if (startAt && endAt) checkWindow(startAt, endAt)
     const remindersBody = reminders === undefined ? undefined : buildReminders(reminders, true)
+    checkTimeZone(timeZone)
+    const lines = recurrence === undefined ? undefined : parseRecurrence(recurrence)
     const calendar = calendarService(cfg.auth)
     const resolvedCalendarId = calendarId ?? 'primary'
     const current = await calendar.events.get({ calendarId: resolvedCalendarId, eventId })
@@ -341,11 +410,16 @@ export const updateEvent = async (
       const other = currentBoundary(current.data.start)
       if (other) checkWindow(other, endAt)
     }
+    checkRecurringUpdate(eventId, current.data, { startAt, endAt, lines, timeZone })
     // events.patch merges: only the fields present in the request body change.
     const requestBody: calendar_v3.Schema$Event = {}
     if (summary !== undefined) requestBody.summary = summary
-    if (startAt) requestBody.start = toEventDateTime(startAt, true)
-    if (endAt) requestBody.end = toEventDateTime(endAt, true)
+    const zone = timeZone === undefined ? {} : { timeZone }
+    if (startAt || timeZone !== undefined) {
+      requestBody.start = { ...(startAt ? toEventDateTime(startAt, true) : {}), ...zone }
+    }
+    if (endAt || timeZone !== undefined) requestBody.end = { ...(endAt ? toEventDateTime(endAt, true) : {}), ...zone }
+    if (lines) requestBody.recurrence = lines
     if (description !== undefined) requestBody.description = description
     if (location !== undefined) requestBody.location = location
     if (showAs !== undefined) requestBody.transparency = TRANSPARENCY[showAs]
@@ -356,6 +430,46 @@ export const updateEvent = async (
     return errorResult('updating event', err)
   }
 }
+
+/** Google's largest page of instances, and how many pages a series check reads. */
+const INSTANCE_PAGE_SIZE = 2500
+export const MAX_INSTANCE_PAGES = 10
+
+/**
+ * Before a whole series goes, read every live occurrence: one changed on its
+ * own may carry guests the series does not, and deleting the series would
+ * cancel it on their calendars too. Refuse rather than guess past the last
+ * page read.
+ */
+const checkSeriesOccurrences = async (
+  calendar: calendar_v3.Calendar,
+  calendarId: string,
+  seriesId: string
+): Promise<void> => {
+  let pageToken: string | undefined
+  for (let page = 0; page < MAX_INSTANCE_PAGES; page++) {
+    const res = await calendar.events.instances({
+      calendarId,
+      eventId: seriesId,
+      maxResults: INSTANCE_PAGE_SIZE,
+      pageToken
+    })
+    const meeting = (res.data.items ?? []).find(isMeeting)
+    if (meeting) {
+      throw new Error(
+        `Refused: occurrence ${meeting.id ?? ''} ("${meeting.summary ?? ''}") of the series ${seriesId} is a meeting, and deleting the series would notify its attendees or organiser. Delete the other occurrences one by one, or change it in Google Calendar instead.`
+      )
+    }
+    pageToken = res.data.nextPageToken ?? undefined
+    if (!pageToken) return
+  }
+  throw new Error(
+    `Refused: the series ${seriesId} has more than ${MAX_INSTANCE_PAGES * INSTANCE_PAGE_SIZE} occurrences to check for meetings; delete it in Google Calendar instead.`
+  )
+}
+
+/** What a delete removes: a one-off event, a whole series, or one occurrence of a series. */
+export type DeleteScope = 'single' | 'series' | 'occurrence'
 
 export const deleteEvent = async (
   cfg: Config,
@@ -368,9 +482,24 @@ export const deleteEvent = async (
     // sees what would be deleted, and a meeting is refused before any delete.
     const res = await calendar.events.get({ calendarId: resolvedCalendarId, eventId })
     if (isMeeting(res.data)) throw meetingRefused(eventId, res.data, 'deleting')
-    if (dry_run) return jsonResult({ eventId, dry_run: true, deleted: false, would_delete: trimEvent(res.data) })
+    const seriesId = res.data.recurringEventId ?? undefined
+    let scope: DeleteScope = 'single'
+    if (seriesId) {
+      // One occurrence: its series must be personal too, since the
+      // occurrence's cancellation is a change to the series.
+      const series = await calendar.events.get({ calendarId: resolvedCalendarId, eventId: seriesId })
+      if (isMeeting(series.data)) throw meetingRefused(seriesId, series.data, 'deleting an occurrence of')
+      scope = 'occurrence'
+    } else if (res.data.recurrence?.length) {
+      await checkSeriesOccurrences(calendar, resolvedCalendarId, eventId)
+      scope = 'series'
+    }
+    const series = seriesId ? { recurringEventId: seriesId } : {}
+    if (dry_run) {
+      return jsonResult({ eventId, scope, ...series, dry_run: true, deleted: false, would_delete: trimEvent(res.data) })
+    }
     await calendar.events.delete({ calendarId: resolvedCalendarId, eventId, ...NO_UPDATES })
-    return jsonResult({ eventId, dry_run: false, deleted: true })
+    return jsonResult({ eventId, scope, ...series, dry_run: false, deleted: true })
   } catch (err) {
     return errorResult('deleting event', err)
   }
