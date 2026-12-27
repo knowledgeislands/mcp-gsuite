@@ -61,7 +61,7 @@ Trashing is recoverable: `gsuite_email_message_trash` and `gsuite_email_thread_t
 
 Three tools genuinely destroy something and are registered only at `MCP_GSUITE_ACCESS_LEVEL=destructive`: deleting a user label, deleting a draft, and deleting a calendar event. Deleting a label removes it from every message that carried it; the messages themselves are untouched.
 
-Calendar deletion asks twice by design — `gsuite_calendar_event_delete` defaults to `dry_run: true` and returns the event it would delete. Only an explicit `dry_run: false` removes it. A meeting is refused, in a preview as well, because deleting it would tell its attendees or organiser.
+Calendar deletion asks twice by design — `gsuite_calendar_event_delete` defaults to `dry_run: true` and returns the event it would delete. Only an explicit `dry_run: false` removes it. A meeting is refused, in a preview as well, because deleting it would tell its attendees or organiser. Give a series' id to delete the whole series, or one occurrence's id from `gsuite_calendar_events_list` to delete only that date; the preview's `scope` says which. A series is refused when any of its occurrences has guests, and an occurrence when its series is a meeting.
 
 ## Beyond email
 
@@ -72,6 +72,10 @@ Calendar deletion asks twice by design — `gsuite_calendar_event_delete` defaul
 > "Block out 24 to 26 December as a holiday, show me as free, and remind me by email a week before."
 
 An all-day event takes ISO dates instead of timestamps, and its end date is the day after the last day, as in Google's own API: 24 to 26 December is `start: "2026-12-24"`, `end: "2026-12-27"`. `showAs: "free"` keeps the time open to anyone checking your availability. `reminders` sets the event's own popup or email reminders, up to five of them and at most four weeks ahead; leave it out and the calendar's default reminders apply. `gsuite_calendar_events_list` reads back the dates and free or busy, and `gsuite_calendar_event_get` reads all three.
+
+> "Remind me to pay the rent on the first of every month, and add my sister's birthday every year."
+
+`recurrence` makes an event repeat: an RRULE such as `FREQ=MONTHLY;BYMONTHDAY=1` or `FREQ=YEARLY`, or a list of `RRULE:`, `EXRULE:`, `RDATE` and `EXDATE` lines to add or skip dates. A repeating timed event needs `timeZone`, such as `Europe/London`, so it keeps its time across clock changes; an all-day one, such as a birthday, needs none. `gsuite_calendar_events_list` shows each occurrence with its series id in `recurringEventId`, and `gsuite_calendar_event_get` on that id reads the series' `recurrence` back.
 
 Calendar writes never notify anyone: an event is created without attendees, and an update or delete refuses any meeting, so invite people and change meetings in Google Calendar itself.
 

@@ -145,11 +145,11 @@ For a table in a draft, put semantic HTML table markup in `bodyHtml` and a reada
 | Tool | Level | Purpose |
 | --- | --- | --- |
 | `gsuite_calendar_calendars_list` | `read` | List the calendars on the user's calendar list. |
-| `gsuite_calendar_events_list` | `read` | Events on a calendar, ordered by start time, each marked all-day or not and free or busy.[^cal-expand] |
-| `gsuite_calendar_event_get` | `read` | One event's trimmed projection with its description, attendee emails, free or busy, and reminders. |
-| `gsuite_calendar_event_create` | `write` | Create a personal timed or all-day event, optionally shown as free and with its own reminders; attendees are refused.[^cal-when] [^cal-tz] [^cal-extras] [^cal-quiet] |
-| `gsuite_calendar_event_update` | `write` | Update a personal event's summary, times or dates, description, location, free or busy, or reminders; meetings are refused.[^cal-when] [^cal-extras] [^cal-quiet] |
-| `gsuite_calendar_event_delete` | `destructive` | Delete a personal event; meetings are refused.[^cal-dry-run] [^cal-quiet] |
+| `gsuite_calendar_events_list` | `read` | Events on a calendar, ordered by start time, each marked all-day or not and free or busy, an occurrence of a series with its series id.[^cal-expand] |
+| `gsuite_calendar_event_get` | `read` | One event's trimmed projection with its description, attendee emails, free or busy, reminders, and a series' recurrence and time zone. |
+| `gsuite_calendar_event_create` | `write` | Create a personal timed or all-day event, optionally repeating, shown as free and with its own reminders; attendees are refused.[^cal-when] [^cal-tz] [^cal-extras] [^cal-repeat] [^cal-quiet] |
+| `gsuite_calendar_event_update` | `write` | Update a personal event's summary, times or dates, time zone, description, location, free or busy, reminders, or how it repeats; meetings are refused.[^cal-when] [^cal-extras] [^cal-repeat] [^cal-quiet] |
+| `gsuite_calendar_event_delete` | `destructive` | Delete a personal event, a whole series, or one occurrence of a series; meetings are refused.[^cal-dry-run] [^cal-series] [^cal-quiet] |
 
 ### drive and sheets
 
@@ -206,7 +206,7 @@ The contacts tools use the People API and the `contacts` scope, which joined the
 
 [^draft-shape]: Plain-text body via `bodyText`, optional rich body via `bodyHtml` (both → `multipart/alternative` so plain-text clients still render). Attachments accept either a bare path or `{path, filename?, mimeType?}` to override either field. With `replyToMessageId` we wire `In-Reply-To`, extend `References`, prepend `Re:` to Subject, and tie the draft to the right thread. With `replyAll: true` (requires `replyToMessageId`), `to` (= original From + To) and `cc` (= original Cc) auto-populate, with the authenticated account removed; caller-supplied `to` / `cc` win.
 
-[^cal-expand]: Recurring events are expanded into instances. `start` / `end` are RFC 3339 timestamps, or bare dates with an exclusive end when `allDay` is true. `showAs` is `free` or `busy`.
+[^cal-expand]: Recurring events are expanded into instances, each carrying its series id in `recurringEventId`; get that id for the series' `recurrence`. `start` / `end` are RFC 3339 timestamps, or bare dates with an exclusive end when `allDay` is true. `showAs` is `free` or `busy`.
 
 [^cal-when]: `start` and `end` are both RFC 3339 timestamps for a timed event or both ISO dates for an all-day event. An all-day end date is exclusive, as in Google's API, so a one-day event on 24 December runs `2026-12-24` to `2026-12-25`. The server refuses a date paired with a timestamp, an impossible date, and an end that is not after the start; on update, a single new boundary is checked against the event's other one, so turning a timed event into an all-day one, or back, takes both.
 
@@ -214,9 +214,13 @@ The contacts tools use the People API and the `contacts` scope, which joined the
 
 [^cal-extras]: `showAs` is `free` or `busy` (Google's `transparency`; busy is the default). `reminders` takes `useDefault` and up to five `overrides`, each `{method: "popup" | "email", minutes}` with minutes from 0 to 40320 (four weeks) before the start. Without `reminders` an event keeps the calendar's default on create and its current reminders on update; overrides alone imply `useDefault: false`, `{useDefault: false}` with no overrides means no reminders, and `{useDefault: true}` returns an event to the default.
 
+[^cal-repeat]: `recurrence` takes an RRULE such as `FREQ=MONTHLY;BYMONTHDAY=1` or `FREQ=YEARLY`, or Google's recurrence list of up to 20 lines, each `RRULE:`, `EXRULE:`, `RDATE` or `EXDATE`. The server validates every line before calling Google: FREQ is `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY`, rule parts and their ranges are checked, COUNT and UNTIL are not combined, and the list needs an RRULE or RDATE. An all-day series uses dates (`UNTIL=20301231`, `EXDATE;VALUE=DATE:20270101`); a timed one uses date-times with a UTC UNTIL (`UNTIL=20301231T235959Z`) and needs `timeZone`, an IANA name such as `Europe/London`, because Google expands a series in it. `timeZone` is refused on an all-day event. Update refuses `recurrence` on one occurrence; change the series by its `recurringEventId`.
+
 [^cal-quiet]: Calendar writes never notify anyone. Every write passes `sendUpdates: "none"`, and because Google warns that some emails may still be sent and a guest's calendar shows a change regardless, the writes stay off meetings entirely: an event is created without attendees, and an update or delete is refused for any event that has attendees or that this calendar did not organise, previews included.
 
 [^cal-dry-run]: `dry_run` defaults to `true` and returns the event that would be deleted; only an explicit `dry_run: false` removes it.
+
+[^cal-series]: Pass a series' id to delete every occurrence, or one occurrence's id, from `gsuite_calendar_events_list`, to delete only that one. The result's `scope` is `single`, `series` or `occurrence`. An occurrence is refused when it or its series is a meeting, and a series when any of its occurrences is one, so a single occurrence that has guests keeps the whole series.
 
 [^drive-trash]: Trashed files are excluded. Returns `{files: [{id, name, mimeType, modifiedTime}]}`.
 

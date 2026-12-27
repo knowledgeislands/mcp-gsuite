@@ -4,6 +4,18 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+Calendar events can repeat, and deleting one can take a whole series or a single occurrence.
+
+### Added
+
+- `gsuite_calendar_event_create` and `gsuite_calendar_event_update` take `recurrence`: an RRULE such as `FREQ=MONTHLY;BYMONTHDAY=1` or `FREQ=YEARLY`, or Google's recurrence list of up to 20 `RRULE:`, `EXRULE:`, `RDATE` and `EXDATE` lines. Every line is validated before Google is called, including FREQ, each rule part's range, COUNT beside UNTIL, and dates in an all-day series against date-times, with a UTC UNTIL, in a timed one. Update refuses `recurrence` on one occurrence of a series.
+- `gsuite_calendar_event_create` and `gsuite_calendar_event_update` take `timeZone`, an IANA name set on the event's start and end. A repeating timed event needs one, given or already on the event; an all-day event refuses one.
+- Every trimmed event carries `recurrence` for a series, `recurringEventId` for one occurrence of a series and `timeZone` when the event has one, in `gsuite_calendar_events_list`, `gsuite_calendar_event_get` and the write responses.
+
+### Changed
+
+- `gsuite_calendar_event_delete` deletes a whole series when given its id and one occurrence when given that occurrence's id, and returns `scope` (`single`, `series` or `occurrence`) and, for an occurrence, `recurringEventId`. An occurrence is refused when its series is a meeting as well as when it is one, and a series when any occurrence is a meeting or there are more than 25,000 occurrences to check, previews included. No change of OAuth scope: the `calendar` scope already covers these.
+
 ## [0.12.1] - 2026-12-23
 
 ### Fixed
