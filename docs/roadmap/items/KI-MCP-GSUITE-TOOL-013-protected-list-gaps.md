@@ -8,12 +8,13 @@ ki-component: tool-surface
 ki-priority: medium
 ki-size: m
 ki-assignee: work/ki.tools
-ki-status: triage
+ki-status: cancelled
+ki-resolution: obsolete
 ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: null
 ki-created-at: 2026-12-04T09:10:00Z
-ki-updated-at: 2026-12-04T09:10:00Z
+ki-updated-at: 2026-12-27T20:00:08Z
 ---
 
 # KI-MCP-GSUITE-TOOL-013: Protected list gaps
@@ -35,6 +36,10 @@ Most of it has landed. `4560520` (22 November 2026) added the per-account list n
 
 - **In:** the two gaps, with the list's schema note, tool descriptions, the user guide and tests; for gap 2, how a D12 filter is recognised, such as by an action adding a `D12/` label.
 - **Out:** the list's contents, which chezmoi keeps in `~/.config/ki/mail-protected/`; Gmail-side routing, which `ki-muninn`'s D12 sweep carries and must read the list itself; mcp-m365's gaps, KI-MCP-M365-TOOL-031; the D12 skill's wording, which the backpack owns.
+
+## Cancelled
+
+Cancelled on 27 December 2026 with Kris's agreement, in the Knowledge Islands roadmap cut: D12 is retired, and the protected list is already enforced. It leaves no outstanding change.
 
 ## Discussion
 

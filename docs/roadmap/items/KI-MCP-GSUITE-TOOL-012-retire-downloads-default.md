@@ -8,12 +8,13 @@ ki-component: tool-surface
 ki-priority: high
 ki-size: m
 ki-assignee: owner
-ki-status: triage
+ki-status: cancelled
+ki-resolution: rejected
 ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: null
 ki-created-at: 2026-11-30T11:04:12Z
-ki-updated-at: 2026-12-03T03:31:30Z
+ki-updated-at: 2026-12-27T20:00:08Z
 ---
 
 # KI-MCP-GSUITE-TOOL-012: Retire the Downloads default
@@ -42,6 +43,10 @@ The proposal, to shape later:
 3. Retire `MCP_GSUITE_DOWNLOAD_PATH` and its `~/Downloads` default, so an unconfigured server refuses a raw save and a draft with file attachments rather than falling back.
 
 Not included: any change to `gsuite_email_attachment_save` beyond sharing its resolver, to the inline cap on `gsuite_email_attachment_get`, to the overwrite rule, or to any access level. Drafts without file attachments, and `gsuite_email_draft_forward`, which takes its attachments from Gmail rather than disk, are unaffected.
+
+## Cancelled
+
+Cancelled on 27 December 2026 with Kris's agreement, in the Knowledge Islands roadmap cut: the download path is to be set in the MCP binding rather than by retiring the server's default. It leaves one outstanding change outside this repository: the Gmail server still writes raw messages and reads draft attachments under `~/Downloads` by default, because the chezmoi MCP binding sets `MCP_GSUITE_SAVE_ROOTS` but not `MCP_GSUITE_DOWNLOAD_PATH`. One line in that binding, in the chezmoi source repository, fixes it, and applying it needs Kris's word.
 
 ## Discussion
 

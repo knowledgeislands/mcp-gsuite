@@ -8,12 +8,13 @@ ki-component: tool-surface
 ki-priority: medium
 ki-size: s
 ki-assignee: work/ki.tools
-ki-status: triage
+ki-status: cancelled
+ki-resolution: rejected
 ki-blocks: []
 ki-blocked-by: []
 ki-baseline-ref: null
 ki-created-at: 2026-12-06T00:00:00Z
-ki-updated-at: 2026-12-06T00:00:00Z
+ki-updated-at: 2026-12-27T20:00:08Z
 ---
 
 # KI-MCP-GSUITE-TOOL-015: Stale token cache
@@ -39,6 +40,10 @@ A second hazard follows from the same code: the `tokens` refresh handler persist
 
 - The cache and the one-process reset are at `getAuthClient`, `resetAuthClient` and `saveTokensFromAuthFlow` in `src/main/auth/index.ts`; `saveTokensFromAuthFlow` has one caller, in the auth server.
 - Live on 6 December 2026: 403 before the daemon restart with the scope already in the token file, success after it.
+
+## Cancelled
+
+Cancelled on 27 December 2026 with Kris's agreement, in the Knowledge Islands roadmap cut: the stale cache is rare, and restarting the server after signing in clears it. It leaves no outstanding change.
 
 ## Discussion
 
