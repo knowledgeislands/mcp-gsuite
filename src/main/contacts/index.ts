@@ -19,10 +19,7 @@ const PERSON_FIELDS = 'names,emailAddresses,phoneNumbers,birthdays,events,metada
 const CONTACT_SOURCES = ['READ_SOURCE_TYPE_CONTACT']
 
 export type SortOrder =
-  | 'FIRST_NAME_ASCENDING'
-  | 'LAST_NAME_ASCENDING'
-  | 'LAST_MODIFIED_ASCENDING'
-  | 'LAST_MODIFIED_DESCENDING'
+  'FIRST_NAME_ASCENDING' | 'LAST_NAME_ASCENDING' | 'LAST_MODIFIED_ASCENDING' | 'LAST_MODIFIED_DESCENDING'
 
 /** A significant date to set (`date`) or remove (`null`), named by its type. */
 export interface DateChange {
