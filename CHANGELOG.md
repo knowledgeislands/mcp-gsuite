@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-27
+
 Calendar events can repeat, and deleting one can take a whole series or a single occurrence.
 
 ### Added
